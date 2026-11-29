@@ -76,18 +76,22 @@ compiles, runs, and packages a desktop app for macOS, Linux, and Windows.
 ## Before you start
 
 - **JDK 17 or later** on your `PATH`, from any vendor. The AOT cache and the Jewel toolkit need JDK 25.
-- **Kotlin 2.4.20 or later** and **Gradle 9.0 or later**.
+- **Kotlin 2.4.21 or later** and **Gradle 9.0 or later**.
 
 ## Compatibility
 
 | Nucleus version | Kotlin version | Compose version |
 |-----------------|----------------|-----------------|
-| 3.0.x           | 2.4.20+        | 1.12.1          |
+| 3.0.x           | 2.4.21+        | 1.13.0+         |
 | 2.5.0 – 2.5.18  | 2.4.10+        | 1.12.0          |
 | 2.0.0 – 2.4.7   | 2.4.0+         | 1.11.1          |
 
-Pin the Compose plugin to the exact version of your row: 3.0.x does not run on Compose 1.11.x. The
-Kotlin version is a minimum.
+Nucleus 3.0 ships with Compose Multiplatform 1.13 and needs it: the Tao runtime is compiled against
+Compose 1.13 internals. The build fails when `org.jetbrains.compose.ui:ui-desktop` resolves to an
+older version, for example through a `strictly` constraint or a BOM, and warns when the
+`org.jetbrains.compose` Gradle plugin is older than 1.13, because its Hot Reload agent does not
+run on Tao. For 2.x, pin the Compose plugin to the exact version of your row. The Kotlin version is
+a minimum.
 
 ## Apply the plugin
 
@@ -96,9 +100,9 @@ Apply the plugin from the Gradle Plugin Portal, and use the same `<version>` for
 
 ```kotlin title="build.gradle.kts"
 plugins {
-    kotlin("jvm") version "2.4.20"
-    kotlin("plugin.compose") version "2.4.20"
-    id("org.jetbrains.compose") version "1.12.1"
+    kotlin("jvm") version "2.4.21"
+    kotlin("plugin.compose") version "2.4.21"
+    id("org.jetbrains.compose") version "1.13.0"
     id("dev.nucleusframework") version "<version>"
 }
 
@@ -139,7 +143,7 @@ URL: https://nucleusframework.dev/en/docs/start/quickstart
 Build and run your first Nucleus desktop app, then package it as a native installer.
 
 In this tutorial, you'll create a Nucleus desktop app from two files, run it in a native window,
-and package it as an installer for your operating system. You need JDK 17+, Kotlin 2.4.20+ and
+and package it as an installer for your operating system. You need JDK 17+, Kotlin 2.4.21+ and
 Gradle 9.0+ (see [Install](/docs/start/install#compatibility)).
 
 ## Create the build script
@@ -150,9 +154,9 @@ In an empty directory, create `build.gradle.kts`:
 import dev.nucleusframework.desktop.application.dsl.TargetFormat
 
 plugins {
-    kotlin("jvm") version "2.4.20"
-    kotlin("plugin.compose") version "2.4.20"
-    id("org.jetbrains.compose") version "1.12.1"
+    kotlin("jvm") version "2.4.21"
+    kotlin("plugin.compose") version "2.4.21"
+    id("org.jetbrains.compose") version "1.13.0"
     id("dev.nucleusframework") version "<version>"
 }
 
@@ -211,7 +215,7 @@ links and file associations reach the app.
 ```
 
 For Compose Hot Reload, apply `org.jetbrains.compose.hot-reload` and run `./gradlew hotRun`. On
-macOS, also declare `dev.nucleusframework:nucleus.decorated-window-tao:<version>` in the module, or
+macOS, also declare `dev.nucleusframework:nucleus.window-runtime:<version>` in the module, or
 the hot reload window does not open.
 
 ## Package the app
@@ -316,7 +320,7 @@ See [Migrate from Nucleus 2.x](/docs/migrate/from-2.x).
 
 URL: https://nucleusframework.dev/en/docs/migrate/from-2.x
 
-Move a Nucleus 2.x app to 3.0. Remove the backend choice and the AWT windows, switch the window state import, and review the runtime and build changes.
+Move a Nucleus 2.x app to 3.0. Move to Compose 1.13, rename the window and tray dependencies and packages, remove the backend choice and the AWT windows, and review the runtime and build changes.
 
 In this tutorial, you'll move a Nucleus 2.x app to 3.0. Fix the compile errors first, then review
 the runtime and build changes that alter behavior without breaking the build.
@@ -324,7 +328,8 @@ the runtime and build changes that alter behavior without breaking the build.
 ## Before you start
 
 - Bump the plugin and every `dev.nucleusframework` artifact to `<version>`.
-- Use JDK 17 or later and Compose Multiplatform 1.12. See [Compatibility](/docs/start/install).
+- Move to Compose Multiplatform 1.13 and Kotlin 2.4.21, and use JDK 17 or later. Nucleus 3.0
+  ships with Compose 1.13 and does not run on 1.12. See [Compatibility](/docs/start/install).
 - If your app uses `decorated-window-jbr` or `decorated-window-jni`, plan time for
   [the AWT removal](#replace-compose-desktop-windows-dialogs-and-tray). It is the largest step.
 
@@ -336,9 +341,13 @@ Every breaking or behavior change in 3.0, with the step on this page and the fea
 
 | Change | What to do | Docs |
 | --- | --- | --- |
+| Compose Multiplatform 1.12 is not supported. The build fails when Compose resolves to a version older than 1.13. | Apply `org.jetbrains.compose` 1.13 and remove constraints that pin Compose. [Step](#move-to-compose-113) | [Install](/docs/start/install#compatibility) |
+| The `decorated-window-*` artifacts are renamed `window-*`: `decorated-window-tao` is `window-runtime`. Kotlin packages are unchanged. | Rename the dependencies you declare. [Step](#rename-the-window-modules) | [Modules](/docs/concepts/modules) |
+| The `composenativetray` and `composenativetray-app` artifacts and their `dev.nucleusframework.composenativetray` packages are gone. The tray is now the `tray` and `tray-app` modules, in `dev.nucleusframework.tray`. | Swap the dependency and the imports. [Step](#move-the-tray-to-the-nucleus-tray-modules) | [System tray](/docs/os/tray) |
+| `WindowPositionProvider.CenteredOnScreen` and `AlignedToScreen` are renamed, as in Compose 1.13. | Use `CenteredInScreenBounds` and `AlignedToScreenAvailableBounds`. [Step](#switch-window-state-to-the-nucleus-v2-package) | [Window state](/docs/windows/window-state) |
 | `decorated-window-awt`, `-jbr`, `-jni` deleted. `NucleusBackend`, `LocalNucleusBackend`, `nucleusApplication(backend = …)` and `NucleusApplicationScope.backend` removed. | Drop the dependency and the `backend` argument. [Step](#remove-the-backend-selection) | [Windows](/docs/windows) |
 | `NucleusWindowUnsafe.awtWindow` / `awtDialog` removed. Receiver-less AWT overloads of `MaterialDecoratedWindow`, `MaterialDecoratedDialog`, `JewelDecoratedWindow`, `JewelDecoratedDialog` removed. | Use `unsafe.taoWindow` and the `NucleusApplicationScope` receivers. [Step](#remove-the-backend-selection) | [Toolkits](/docs/toolkits) |
-| Compose Desktop's AWT `Window`, `DialogWindow` and `Tray` are unsupported. `SwingPanel` and AWT `Canvas` embedding fail at runtime. | Use `DecoratedWindow`, `DecoratedDialog`, `HostedWindow` / `HostedDialog`, ComposeNativeTray, and `NativeView`. [Step](#replace-compose-desktop-windows-dialogs-and-tray) | [Dialogs and popups](/docs/windows/dialogs-popups) |
+| Compose Desktop's AWT `Window`, `DialogWindow` and `Tray` are unsupported. `SwingPanel` and AWT `Canvas` embedding fail at runtime. | Use `DecoratedWindow`, `DecoratedDialog`, `HostedWindow` / `HostedDialog`, the Nucleus `tray` module, and `NativeView`. [Step](#replace-compose-desktop-windows-dialogs-and-tray) | [Dialogs and popups](/docs/windows/dialogs-popups) |
 | Compose's `androidx.compose.ui.window.v2` types are not accepted. | Import `dev.nucleusframework.window.tao.v2` instead. [Step](#switch-window-state-to-the-nucleus-v2-package) | [Window state](/docs/windows/window-state) |
 | `NucleusWindowHost.Window` takes two new parameters, `minimizable` and `maximizable`. | Add them to your themed host. [Step](#update-custom-window-hosts) | [Toolkits](/docs/toolkits) |
 | Pre-release tool window APIs renamed: `SatelliteDragKind` is `WorkspaceDragKind`, `TabDropGhost.title` is `TabDropGhost.tab`. The family requires an opt-in. | Rename, then opt in to `ExperimentalNucleusApi`. [Step](#opt-in-to-the-tool-window-apis) | [Tool windows](/docs/tool-windows) |
@@ -363,6 +372,7 @@ Every breaking or behavior change in 3.0, with the step on this page and the fea
 | Nucleus JNI libraries ship next to the packaged app, not inside its JARs. | Load them through `NativeLibraryLoader`, not as resources. [Step](#load-nucleus-native-libraries-through-the-loader) | [Packaging](/docs/packaging) |
 | Windows NSIS installs keep the runtime and app in `versions\<version>\`, and `installAndRestart` updates without closing the app. | Don't build paths from the install root. Call `UpdateHandoff.signalReady()` if the app shows no Nucleus window. | [Auto-update](/docs/packaging/auto-update#update-without-closing-the-app-on-windows) |
 | `ExecutableRuntime.isSandboxed()` returns `false` in an AppX package. | Test `ExecutableRuntime.isAppX()` to detect AppX. [Step](#detect-appx-with-isappx) | [Executable type](/docs/lifecycle/executable-type) |
+| Tray menu labels are literal: `&` and `_` are no longer mnemonics, and a `-` label is an item, not a separator. | Use `Divider()` for separators and drop mnemonic markers. [Step](#move-the-tray-to-the-nucleus-tray-modules) | [Tray menu](/docs/os/tray/menu) |
 | `TaoWindow.setOuterPosition` throws `IllegalArgumentException` for NaN, infinite or out-of-range positions (beyond ±1,000,000 dp). | Don't pass sentinels such as `Int.MIN_VALUE` as a window position. | [Window state](/docs/windows/window-state) |
 
 **Build and CI changes**
@@ -380,12 +390,67 @@ Every breaking or behavior change in 3.0, with the step on this page and the fea
 | `nucleusApplication(exitProcessOnExit = true)` is the default. | Pass `false` to keep running after the last window. | [Application](/docs/lifecycle/application) |
 | `-Dnucleus.native.cacheDir` and `NativeLibraryLoader.cacheDirectory` relocate the native library cache. | Fat JARs, IDE runs, distributions built without the plugin. [Step](#load-nucleus-native-libraries-through-the-loader) | [Packaging](/docs/packaging) |
 
+## Move to Compose 1.13
+
+Nucleus 3.0 is built against Compose Multiplatform 1.13 internals, so it fails at run time on 1.12
+with `NoClassDefFoundError` or `NoSuchMethodError`. The plugin checks it at build time instead.
+
+1. Bump the Compose plugin and Kotlin:
+
+   ```diff title="build.gradle.kts"
+    plugins {
+   -    kotlin("jvm") version "2.4.20"
+   -    kotlin("plugin.compose") version "2.4.20"
+   -    id("org.jetbrains.compose") version "1.12.1"
+   +    kotlin("jvm") version "2.4.21"
+   +    kotlin("plugin.compose") version "2.4.21"
+   +    id("org.jetbrains.compose") version "1.13.0"
+        id("dev.nucleusframework") version "<version>"
+    }
+   ```
+
+2. Remove `strictly`, `force` or BOM constraints that hold `org.jetbrains.compose.ui:ui-desktop`
+   below 1.13. If one is left, the build fails with `Nucleus requires Compose Multiplatform 1.13 or
+   newer`.
+3. Bump the libraries that follow Compose, such as Material 3 and Jewel. The Jewel adapter is built
+   against Jewel `0.43.0-263.8311.126`. See [Jewel](/docs/toolkits/jewel).
+
+An `org.jetbrains.compose` plugin older than 1.13 only logs a warning, because Gradle upgrades the
+Compose libraries anyway. Upgrade it all the same: it injects a Compose Hot Reload agent that Tao
+does not support.
+
+## Rename the window modules
+
+`decorated-window-tao` is the only window runtime, not one decoration among several, so the
+`decorated-window-*` family is now `window-*`. Only the Gradle coordinates move: the Kotlin packages
+and the imports stay the same.
+
+| Nucleus 2.x | Nucleus 3.0 |
+| --- | --- |
+| `nucleus.decorated-window-tao` | `nucleus.window-runtime` |
+| `nucleus.decorated-window-core` | `nucleus.window-core` |
+| `nucleus.decorated-window-jewel` | `nucleus.window-jewel` |
+| `nucleus.decorated-window-material2` | `nucleus.window-material2` |
+| `nucleus.decorated-window-material3` | `nucleus.window-material3` |
+
+```diff title="build.gradle.kts"
+ dependencies {
+     implementation("dev.nucleusframework:nucleus.nucleus-application:<version>")
+-    implementation("dev.nucleusframework:nucleus.decorated-window-material3:<version>")
++    implementation("dev.nucleusframework:nucleus.window-material3:<version>")
+ }
+```
+
+An app that only depends on `nucleus-application` gets `window-runtime` and `window-core`
+transitively and has nothing to rename. Also rename the modules in version catalogs, dependency
+locks, `exclude(module = …)` rules and GraalVM or ProGuard configuration.
+
 ## Remove the backend selection
 
 Tao is the only window runtime in 3.0, and `nucleus-application` brings it along.
 
 1. Remove `decorated-window-jbr`, `decorated-window-jni`, `decorated-window-awt` and
-   `decorated-window-tao` from every module's dependencies.
+   `decorated-window-tao` (now `window-runtime`) from every module's dependencies.
 2. Drop the `backend` argument and the `NucleusBackend` import. Delete reads of
    `LocalNucleusBackend` and `NucleusApplicationScope.backend`, and keep the Tao branch of
    backend-specific code:
@@ -416,7 +481,7 @@ fail under `nucleusApplication`. Swap each for its Nucleus counterpart:
 | --- | --- |
 | `Window(…)` | `DecoratedWindow(…)`, or `HostedWindow(…)` in library code |
 | `DialogWindow(…)` | `DecoratedDialog(…)`, or `HostedDialog(…)` in library code |
-| `Tray(…)` from `androidx.compose.ui.window` | `Tray(…)` from [ComposeNativeTray](/docs/os/tray) |
+| `Tray(…)` from `androidx.compose.ui.window` | `Tray(…)` from the [Nucleus `tray` module](/docs/os/tray) |
 | `SwingPanel`, AWT `Canvas` | [`NativeView`](/docs/native-content/native-views) |
 | `JFileChooser`, `java.awt.FileDialog` | [FileKit](/docs/os/file-dialogs) |
 | `window.window` (`ComposeWindow`) | `nucleusWindow` and `LocalNucleusWindow` |
@@ -425,22 +490,74 @@ fail under `nucleusApplication`. Swap each for its Nucleus counterpart:
 `HostedWindow` and `HostedDialog` wear the toolkit the app provides, so a library does not pick a
 look.
 
-For the tray, add `dev.nucleusframework:composenativetray:<version>` and import
-`dev.nucleusframework.composenativetray.tray.api.Tray`. Its API differs from Compose's `Tray`, so
-port the menu with the [tray menu DSL](/docs/os/tray/menu).
+For the tray, add `dev.nucleusframework:nucleus.tray:<version>` and import
+`dev.nucleusframework.tray.Tray`. Its API differs from Compose's `Tray`, so port the menu with the
+[tray menu DSL](/docs/os/tray/menu).
 
 AWT classes that don't need a window keep working: `BufferedImage`, `ImageIO`, `java.awt.Font`,
 and the AWT clipboard. APIs that need a window or the AWT event loop do not.
 
+## Move the tray to the Nucleus tray modules
+
+ComposeNativeTray now lives in Nucleus, split in two modules that share the Nucleus version:
+
+- `tray` (`dev.nucleusframework:nucleus.tray`): the icon, the native menu and the `Tray(…)`
+  composables. It needs no window runtime, so a daemon or an app without windows can use it.
+- `tray-app` (`dev.nucleusframework:nucleus.tray-app`): `TrayApp`, the icon that toggles a popup
+  anchored to it. It brings `tray` and `nucleus-application`.
+
+1. Replace the dependency:
+
+   ```diff title="build.gradle.kts"
+    dependencies {
+   -    implementation("dev.nucleusframework:composenativetray:<tray-version>")
+   -    implementation("dev.nucleusframework:composenativetray-app:<tray-version>")
+   +    implementation("dev.nucleusframework:nucleus.tray:<version>")
+   +    // Only if you use TrayApp
+   +    implementation("dev.nucleusframework:nucleus.tray-app:<version>")
+    }
+   ```
+
+2. Replace the imports. The `.api` segments are gone and `trayapp` is now `tray.app`:
+
+   | ComposeNativeTray | Nucleus 3.0 |
+   | --- | --- |
+   | `dev.nucleusframework.composenativetray.tray.api.Tray` | `dev.nucleusframework.tray.Tray` |
+   | `dev.nucleusframework.composenativetray.menu.api.*` (`Key`, `KeyShortcut`) | `dev.nucleusframework.tray.menu.*` |
+   | `dev.nucleusframework.composenativetray.trayapp.*` (`TrayApp`, `rememberTrayAppState`) | `dev.nucleusframework.tray.app.*` |
+
+   ```diff
+   -import dev.nucleusframework.composenativetray.tray.api.Tray
+   -import dev.nucleusframework.composenativetray.trayapp.TrayApp
+   +import dev.nucleusframework.tray.Tray
+   +import dev.nucleusframework.tray.app.TrayApp
+   ```
+
+3. Check the menu labels. They are shown as written: `&` (Windows) and `_` (Linux) are no longer
+   eaten as mnemonics, and a `-` label is a plain item. Use `Divider()` for separators.
+
+Under GNOME, the AppIndicator extension opens the menu on a single click and calls the primary
+action on a double click, so a `TrayApp` popup opens on a double click there. See
+[System tray](/docs/os/tray).
+
 ## Switch window state to the Nucleus v2 package
 
-Compose 1.12's window API v2 depends on AWT, so Nucleus ships a copy with the same members.
+Compose 1.13's window API v2 depends on AWT, so Nucleus ships a copy with the same members.
 Change the import of `rememberWindowState`, `WindowState`, `DialogState`, `Screen`, the geometry
 providers and the `remember*` factories:
 
 ```diff
 -import androidx.compose.ui.window.v2.rememberWindowState
 +import dev.nucleusframework.window.tao.v2.rememberWindowState
+```
+
+Compose 1.13 renamed two position providers, and Nucleus follows:
+
+```diff
+-positionProvider = WindowPositionProvider.CenteredOnScreen,
++positionProvider = WindowPositionProvider.CenteredInScreenBounds,
+-positionProvider = WindowPositionProvider.AlignedToScreen(Alignment.TopEnd),
++positionProvider = WindowPositionProvider.AlignedToScreenAvailableBounds(Alignment.TopEnd),
 ```
 
 The v1 `androidx.compose.ui.window.WindowState` keeps working. See
@@ -530,7 +647,7 @@ See [Application](/docs/lifecycle/application).
 ### Handle pinch and pan events
 
 A trackpad pinch or Ctrl+wheel arrives as `ScaleStart` / `ScaleChange` / `ScaleEnd`, which
-`detectTransformGestures` does not see in Compose 1.12: use `Modifier.transformable`. On macOS and
+`detectTransformGestures` does not see: use `Modifier.transformable`. On macOS and
 on a Windows precision touchpad, scrolling arrives as `PanStart` / `PanMove` / `PanEnd`. `Modifier.scrollable` handles it,
 but a custom `Scroll` handler must handle Pan too:
 
@@ -656,6 +773,7 @@ Run the app, then exercise each integration that used to depend on AWT:
 ## What's next
 
 - [Windows](/docs/windows): `nucleusApplication` and `DecoratedWindow` in 3.0.
+- [System tray](/docs/os/tray): the `tray` and `tray-app` modules.
 - [Window state](/docs/windows/window-state): the AWT-free window API v2.
 - [Tool windows](/docs/tool-windows): satellites, docking and tabs.
 - [Migrate with an AI agent](/docs/migrate/ai-agent): let an agent apply this checklist.
@@ -675,7 +793,7 @@ An AI coding agent can run the whole migration. See [Migrate with an AI agent](/
 
 ## Before you start
 
-- Compose Multiplatform 1.12 or later and JDK 17 or later.
+- Compose Multiplatform 1.13 or later and JDK 17 or later.
 - The list of AWT and Swing APIs your UI uses (`Window`, `DialogWindow`, `Tray`, `SwingPanel`,
   `JFileChooser`, `MenuBar`). Nucleus windows are not AWT windows, so each one needs a replacement.
 
@@ -685,7 +803,7 @@ Keep the JetBrains Compose plugin: Nucleus extends it.
 
 ```diff title="build.gradle.kts"
  plugins {
-     id("org.jetbrains.compose") version "1.12.1"
+     id("org.jetbrains.compose") version "1.13.0"
 +    id("dev.nucleusframework") version "<version>"
  }
 ```
@@ -751,7 +869,7 @@ Then replace each AWT API. Compose Desktop's `Window`, `DialogWindow` and `Tray`
 | --- | --- |
 | `Window(…)` | [`DecoratedWindow(…)`](/docs/windows) |
 | `DialogWindow(…)` | [`DecoratedDialog(…)`](/docs/windows/dialogs-popups) |
-| `Tray(…)` | `Tray(…)` from [ComposeNativeTray](/docs/os/tray) |
+| `Tray(…)` | `Tray(…)` from the [`tray` module](/docs/os/tray) (`dev.nucleusframework:nucleus.tray`) |
 | `MenuBar { }` | [`menu-macos`](/docs/os/menus/menu-bar) for the macOS app menu |
 | `SwingPanel`, AWT `Canvas` | [`NativeView`](/docs/native-content/native-views) |
 | `JFileChooser`, `java.awt.FileDialog` | [FileKit](/docs/os/file-dialogs) |
@@ -871,7 +989,7 @@ underneath it, and the Gradle plugin packages the result. `DecoratedWindow` and 
 | Nucleus runtime | OS integration, lifecycle, performance and update modules, and `nucleusApplication`. See [Modules](/docs/concepts/modules). |
 | Window layer | Native windows, input and the event loop. `nucleus-application` brings it in. |
 | Compose Multiplatform | The UI toolkit. |
-| Runtime | A JVM (JDK 17 or later, any vendor; JDK 25 with `decorated-window-jewel`) or a GraalVM native image. See [Runtimes](/docs/performance). |
+| Runtime | A JVM (JDK 17 or later, any vendor; JDK 25 with `window-jewel`) or a GraalVM native image. See [Runtimes](/docs/performance). |
 
 `nucleusApplication` runs the event loop on the calling thread and returns once the last window
 closes. Input, composition and drawing share one thread; see [Threading](/docs/concepts/threading).
@@ -907,7 +1025,7 @@ classpath resources must load them through `NativeLibraryLoader`.
 <Accordions>
 <Accordion title="Under the hood">
 
-- The window layer is `decorated-window-tao`, a wrapper around Tao, a Rust windowing library.
+- The window layer is `window-runtime`, a wrapper around Tao, a Rust windowing library.
 - Most runtime modules compile to Java 11 bytecode, so libraries that embed them work on older
   toolchains.
 - Skia draws through Metal on macOS, ANGLE on Direct3D 11 on Windows, and EGL on Linux.
@@ -956,13 +1074,15 @@ Windows, dialogs, popups and native content, window themes and icons, platform d
 [spell check](/docs/os/spell-check). The native macOS context menu, `Modifier.keepScreenOn()` and
 native image support also come with it.
 
-`nucleus-application` exposes `decorated-window-tao`, so remove your own `decorated-window-tao`
-dependency. `decorated-window-awt`, `decorated-window-jbr` and `decorated-window-jni` no longer
-exist. See [Migrate from 2.x](/docs/migrate/from-2.x).
+`nucleus-application` exposes `window-runtime`, so remove your own `window-runtime`
+dependency. The `decorated-window-*` modules are now `window-*`: `decorated-window-tao` is
+`window-runtime`, and `-core`, `-jewel`, `-material2` and `-material3` keep their suffix. Kotlin
+packages are unchanged. `decorated-window-awt`, `decorated-window-jbr` and `decorated-window-jni`
+no longer exist. See [Migrate from 2.x](/docs/migrate/from-2.x).
 
 ## Toolkit modules
 
-`decorated-window-jewel` (Java 25), `decorated-window-material2` and `decorated-window-material3`
+`window-jewel` (Java 25), `window-material2` and `window-material3`
 style windows and dialogs inside `nucleusApplication`. macOS 26, Fluent and Yaru live in their own
 repositories. See [Toolkits](/docs/toolkits).
 
@@ -976,6 +1096,8 @@ repositories. See [Toolkits](/docs/toolkits).
 | Jump lists and taskbar buttons (Windows) | `launcher-windows` |
 | Unity quicklist (Linux) | `launcher-linux` |
 | Native menu bar (macOS) | `menu-macos` |
+| System tray icon and native menu, no window backend needed | [`tray`](/docs/os/tray) |
+| Popup window anchored to the tray icon | [`tray-app`](/docs/os/tray/tray-app) |
 | Taskbar progress | `taskbar-progress`, [`taskbar-progress-tao`](/docs/os/dock-taskbar/progress) |
 | System accent color | `system-color` |
 | Global hotkeys | `global-hotkey` |
@@ -1019,8 +1141,8 @@ The three `native-http` modules bring `native-ssl` with them.
 <Accordions>
 <Accordion title="Under the hood">
 
-- On the compile classpath, `nucleus-application` brings `decorated-window-tao`,
-  `decorated-window-core`, `core-runtime`, `aot-runtime`, `darkmode-detector` and `spellcheck`.
+- On the compile classpath, `nucleus-application` brings `window-runtime`,
+  `window-core`, `core-runtime`, `aot-runtime`, `darkmode-detector` and `spellcheck`.
 - At run time only, it adds `graalvm-runtime` (with `linux-hidpi`), `menu-macos` (with
   `sf-symbols`), `energy-manager` and `angle-natives`. Declare one of them to import its API.
 - The notification, launcher and media-control modules deliver their callbacks through
@@ -1392,6 +1514,44 @@ Button(onClick = { nucleusWindow.setMaximized(true) }) { Text(if (focused) "Maxi
 IME composition reaches Compose text fields as preedit on every platform, and the candidate window
 follows the caret. Keys the IME consumes don't reach the text field.
 
+## View models and lifecycle
+
+Each window and each dialog has its own view-model store, lifecycle and saved-state registry.
+Inside its content, `LocalViewModelStoreOwner`, `LocalLifecycleOwner` and
+`LocalSavedStateRegistryOwner` resolve to that window. `viewModel { }` (from
+`org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose`) returns one instance per window,
+and the window's view models are cleared when it closes.
+
+```kotlin
+fun main() = nucleusApplication {
+    for (document in documents) {
+        key(document.id) {
+            DecoratedWindow(onCloseRequest = { close(document) }) {
+                val editor = viewModel { EditorViewModel(document) } // one per window
+                Editor(editor)
+            }
+        }
+    }
+}
+```
+
+The window's lifecycle follows its state:
+
+| Window | Lifecycle state |
+| --- | --- |
+| Not shown yet, or minimized | `CREATED` |
+| Visible, without focus | `STARTED` |
+| Focused | `RESUMED` |
+| Closing, content still composed | `CREATED`, so `ON_PAUSE` and `ON_STOP` reach your observers |
+| Closed | `DESTROYED`, and its view models are cleared |
+
+- Popups use the lifecycle and store of the window that opens them.
+- A `SavedStateHandle` lives in memory only: it doesn't survive an app restart.
+- On native Wayland, the app can't tell that the compositor minimized a window, so the window stays
+  `STARTED` or `RESUMED`. Only the focus change is seen.
+- A satellite or a tab keeps its own view models when it moves between windows. See
+  [Tool windows](/docs/tool-windows#shared-ideas).
+
 ## Handle uncaught exceptions
 
 An exception that escapes a window event is fatal: Nucleus logs it, shows an error dialog, and
@@ -1523,7 +1683,7 @@ fun main() = nucleusApplication {
         initialScreenProvider = WindowScreenProvider.Primary,
         initialBoundsProvider = WindowBoundsProvider(
             sizeProvider = WindowSizeProvider.Fixed(1200.dp, 800.dp),
-            positionProvider = WindowPositionProvider.CenteredOnScreen,
+            positionProvider = WindowPositionProvider.CenteredInScreenBounds,
         ),
     )
 
@@ -1533,7 +1693,7 @@ fun main() = nucleusApplication {
 }
 ```
 
-The package mirrors Compose 1.12's `androidx.compose.ui.window.v2` member for member.
+The package mirrors Compose 1.13's `androidx.compose.ui.window.v2` member for member.
 `DecoratedWindow`, `DecoratedDialog`, `HostedWindow`, and `HostedDialog` each have a v2 overload
 that replaces `minimumSize` with `minSize` and `maxSize` (inner sizes). The `Decorated*` v2
 overloads need `@OptIn(ExperimentalComposeUiApi::class)`.
@@ -1597,9 +1757,10 @@ or `byId(id)` (`null` when unplugged). Their geometry is in physical pixels: con
 | --- | --- |
 | `Default` | The window manager places the window. |
 | `Current` | Keeps the current position. |
-| `CenteredOnScreen` / `CenteredInParentWindow` | Centre of the screen or parent. |
+| `CenteredInScreenBounds(offset)` | Centre of the screen's full bounds, taskbars and docks included. |
+| `CenteredInParentWindow` | Centre of the parent. |
 | `Absolute(x, y)` | The given point. |
-| `AlignedToScreen(alignment, offset)` | Aligned inside the available bounds. |
+| `AlignedToScreenAvailableBounds(alignment, offset)` | Aligned inside the screen's available bounds. |
 | `AlignedToParentWindow(anchor, alignment, offset, excludeParentInsets)` | Aligned around the parent. |
 
 The parent-window providers throw when the window has no parent. `WindowBoundsProvider(size,
@@ -2344,9 +2505,9 @@ style the chrome only, and ship with Nucleus.
 | [macOS 26](/docs/toolkits/macos) | macOS Tahoe | `dev.nucleusframework:compose-macos-ui` | Its own repo |
 | [Fluent](/docs/toolkits/fluent) | Windows 11 | `dev.nucleusframework.composefluent:fluent` + `decorated-window-fluent` | Its own repo |
 | [Yaru](/docs/toolkits/yaru) | Ubuntu / GNOME | `dev.nucleusframework.yarucompose:yaru` + `yaru-decorated-window` | Its own repo |
-| [Jewel](/docs/toolkits/jewel) | IntelliJ Platform | `dev.nucleusframework:nucleus.decorated-window-jewel` | Nucleus |
-| [Material 2](/docs/toolkits/material) | Any | `dev.nucleusframework:nucleus.decorated-window-material2` | Nucleus |
-| [Material 3](/docs/toolkits/material) | Any | `dev.nucleusframework:nucleus.decorated-window-material3` | Nucleus |
+| [Jewel](/docs/toolkits/jewel) | IntelliJ Platform | `dev.nucleusframework:nucleus.window-jewel` | Nucleus |
+| [Material 2](/docs/toolkits/material) | Any | `dev.nucleusframework:nucleus.window-material2` | Nucleus |
+| [Material 3](/docs/toolkits/material) | Any | `dev.nucleusframework:nucleus.window-material3` | Nucleus |
 
 The three design-system repos version independently of Nucleus. Pick a release whose README names
 your Nucleus line. Live galleries:
@@ -2554,14 +2715,14 @@ design system, so the title bar and window chrome match the IntelliJ Platform.
 ```kotlin title="build.gradle.kts"
 dependencies {
     implementation("dev.nucleusframework:nucleus.nucleus-application:<version>")
-    implementation("dev.nucleusframework:nucleus.decorated-window-jewel:<version>")
+    implementation("dev.nucleusframework:nucleus.window-jewel:<version>")
     // A Jewel theme, for example the standalone Int UI theme
     implementation("org.jetbrains.jewel:jewel-int-ui-standalone:<jewel-version>")
 }
 ```
 
 - The adapter does not expose `nucleus-application`: declare it yourself.
-- Nucleus builds the adapter against Jewel `0.41.0-262.10968.63`.
+- Nucleus builds the adapter against Jewel `0.43.0-263.8311.126`.
 - The adapter targets JDK 25: compile with `kotlin { jvmToolchain(25) }`.
 
 ## Create a Jewel window
@@ -2631,11 +2792,11 @@ bar and window controls follow your app's colors.
 dependencies {
     implementation("dev.nucleusframework:nucleus.nucleus-application:<version>")
     // Material 3
-    implementation("dev.nucleusframework:nucleus.decorated-window-material3:<version>")
+    implementation("dev.nucleusframework:nucleus.window-material3:<version>")
     implementation("org.jetbrains.compose.material3:material3:<material3-version>")
     // Or Material 2
-    // implementation("dev.nucleusframework:nucleus.decorated-window-material2:<version>")
-    // implementation("org.jetbrains.compose.material:material:1.12.1")
+    // implementation("dev.nucleusframework:nucleus.window-material2:<version>")
+    // implementation("org.jetbrains.compose.material:material:1.13.0")
 }
 ```
 
@@ -2754,6 +2915,11 @@ the rest in `dev.nucleusframework.window.tao`.
   `snapshot()` and `restore()` persist the layout.
 - **State follows the content.** `rememberSaveable` survives every move between windows. Plain
   `remember` does not: hoist it or make it saveable.
+- **View models follow the content too.** `viewModel { }` inside a satellite or a tab belongs to
+  it, not to the window showing it. Its view models survive moves, docking, undocking and hiding,
+  and a `SavedStateHandle` keeps its values across a move. They are cleared when a tab is closed,
+  or when the `Satellite` or `Tab` declaration leaves the composition. See
+  [View models and lifecycle](/docs/windows#view-models-and-lifecycle).
 
 ### Two ways to carry a drag
 
@@ -3801,15 +3967,38 @@ pen hover never produces them.
 | --- | --- | --- | --- |
 | Windows | `PointerType.Touch` | `PointerType.Stylus` / `Eraser` | Reported when the digitizer supports it |
 | Linux (Wayland and X11) | `PointerType.Touch` | `PointerType.Stylus` / `Eraser` | Always `1f` for a finger, not reported for a pen |
-| macOS | No touchscreen | `PointerType.Stylus` / `Eraser` | Not reported |
+| macOS 27 and later | `PointerType.Touch` | `PointerType.Stylus` / `Eraser` | Always `1f` for a finger, not reported for a pen |
+| Earlier macOS | No touchscreen | `PointerType.Stylus` / `Eraser` | Not reported |
 
 - Treat `pressure == 1f` as "average or unknown". Most consumer touchscreens report `1f`.
 - `PointerInputChange` carries no tilt or barrel rotation.
-- A finger dragged on the title bar moves the window on Windows and Linux. On Linux, a finger on a
+- A finger dragged on the title bar moves the window on Windows, Linux and macOS. On Linux, a finger on a
   window edge resizes it.
 - On Linux, the gaps between `uptimeMillis` values follow the times the screen sampled the
   contact, not the times the events reached the app, so velocity and fling stay correct after a
   slow frame.
+
+## Touch on macOS
+
+On macOS 27 and later, the MacBook Pro with PROLED XDR Display and an iPad used as a Sidecar
+display send fingers as `PointerType.Touch` pointers. Multi-touch, finger drags and Compose's own
+pinch and rotation (`detectTransformGestures`) work as on Windows. You need no code and no
+`Info.plist` key.
+
+AppKit gives touches only to gesture recognizers. Nucleus attaches one to each window, and it
+turns off AppKit's mouse emulation for that window: without it, a tap becomes a click, a pan a
+scroll, a long press a right click, and a pinch a magnify and rotate. To keep the emulation in
+every window, start the JVM with `-Dnucleus.tao.directTouch=false`.
+
+- Touch and mouse never mix. A finger that lands ends a trackpad pan or rotation in progress.
+  While a finger is down, a cursor move is ignored, and a click or scroll cancels the touch.
+- A cancelled contact releases without a click, here and on Windows.
+- A touch outside a native popup dismisses it.
+- Fingers on two windows are tracked at the same time.
+- Native popup panels and `NativeView` children keep the mouse emulation.
+- Covered by tests with injected touch events, not yet on hardware: a finger that leaves the
+  window during a drag, whether a touch activates a background window, and the native title bar
+  strip with the traffic lights.
 
 ## What's next
 
@@ -3847,10 +4036,10 @@ val target = remember {
 Box(Modifier.fillMaxSize().dragAndDropTarget(shouldStartDragAndDrop = { true }, target = target))
 ```
 
-Return `true` from `onDrop` to accept the data. `DataFlavor.stringFlavor` returns the same paths
-joined by newlines.
+Return `true` from `onDrop` to accept the data.
 
-- Inbound drops carry files only. Text, HTML and URL drops are not delivered.
+- On macOS, inbound drops carry files only. Windows and Linux also deliver dropped text and URLs.
+  HTML drops are not delivered.
 - The file list is available while the drag hovers, so `shouldStartDragAndDrop`, `onEntered` and
   `onMoved` can accept or refuse a drag by its paths or extensions. `onDrop` reads the dropped
   payload itself.
@@ -3858,6 +4047,41 @@ joined by newlines.
   window offers a copy; acceptance is decided once the paths arrive, or at the drop if the user
   releases sooner.
 - [`TrayApp`](/docs/os/tray/tray-app) popups accept drops through the same modifier.
+
+## Receive dropped text and links
+
+On Windows and Linux, a window accepts plain text and links, such as a link or an image dragged
+from a browser. Read them through `event.taoPayload` (`dev.nucleusframework.window.tao`):
+
+```kotlin
+override fun onDrop(event: DragAndDropEvent): Boolean {
+    val payload = event.taoPayload ?: return false
+    val link = payload.uris.firstOrNull()
+    val text = payload.text
+    val files = payload.files
+    // …
+    return true
+}
+```
+
+| Property | Holds |
+| --- | --- |
+| `files` | Absolute paths of the dragged files |
+| `text` | The plain text the source offers, or `null` |
+| `uris` | Non-file URIs, such as a link. Files are never repeated here |
+
+`taoPayload` is `null` for an event that does not come from a Nucleus window. The same data is in
+`event.awtTransferable`:
+
+| Flavor | Returns |
+| --- | --- |
+| `DataFlavor.javaFileListFlavor` | The files |
+| `DataFlavor.stringFlavor` | The text, else the URIs, else the file paths, one per line |
+| `text/uri-list` | The URIs, one per line |
+| `application/x-java-url` | The first URI as a `java.net.URL` |
+
+Hover events carry what the platform could read before the drop. The drop event always carries the
+full payload.
 
 ## Drag data out of the window
 
@@ -4161,6 +4385,26 @@ does not consume go to the native view, trackpad pans included. `Popup`s draw ab
 `Modifier.clip()` does not reach native views. Pass `cornerRadius = 12.dp` instead; `Dp.Infinity`
 gives a circle. `cornerRadius` has no effect on Linux: draw a rounded border in `content`.
 
+## Place the view above Compose on macOS
+
+AppKit controls that run their own mouse tracking, such as `NSButton` or `NSTextField`, need the
+events AppKit delivers itself. Pass `placedAsOverlay = true`:
+
+```kotlin
+NativeView(
+    factory = { nucleusNsPlatformView(handle = { buttonHandle }) },
+    placedAsOverlay = true,
+)
+```
+
+- The view sits above the Compose surface. No hole is punched, the window does not switch to
+  transparency, and no pointer event is replayed: AppKit handles hover, press, drag and click.
+- Compose cannot draw over the view, neither in `content` nor in later siblings or in-scene
+  popups.
+- The view is clipped to the bounds of its clipping ancestors (`clipToBounds`, scrolling
+  containers), but not to their shapes.
+- Nucleus reads the flag when the view is first composed. Windows and Linux ignore it.
+
 <Accordions>
 <Accordion title="Under the hood">
 
@@ -4184,6 +4428,7 @@ gives a circle. `cornerRadius` has no effect on Linux: draw a rounded border in 
 | `modifier` | `Modifier` | Sizes and places the slot |
 | `update` | `{}` | Runs after every recomposition. Push new state into the view here |
 | `cornerRadius` | `Dp.Unspecified` | Rounded clip; unspecified applies none |
+| `placedAsOverlay` | `false` | macOS only. Mounts the view above the Compose surface; read once |
 | `content` | `{}` | Compose overlay drawn over the view |
 
 The factories take a `handle: () -> Long` lambda, read each time the host needs the pointer, and
@@ -4462,7 +4707,7 @@ Render PDFs, extract text, and select or copy content from Compose, with one API
 
 The PDF reader is a Kotlin Multiplatform library that renders PDF pages, extracts text, and drives selection, search, links, and thumbnails from Compose. The public API is the same on every target: you write against `PdfReaderState` and `PdfPage` once, and the library binds to the native PDF stack of each platform underneath.
 
-The PDF reader ships from its own repository with its own release cycle, like the [system tray](/docs/os/tray). Its version number is **independent of Nucleus** — pin it separately. The artifact is `dev.nucleusframework:pdfium`, published to Maven Central.
+The PDF reader ships from its own repository with its own release cycle, like [WebView](/docs/webview). Its version number is **independent of Nucleus** — pin it separately. The artifact is `dev.nucleusframework:pdfium`, published to Maven Central.
 
 ## One API instead of one per platform
 
@@ -4549,7 +4794,6 @@ PDFium is dual-licensed BSD-3-Clause / Apache-2.0, and bblanchon's binaries carr
 - [Getting started](/docs/pdf/getting-started) — load bytes, handle loading state, enable selection, links, thumbnails, and zoom.
 - [API reference](/docs/pdf/api-reference) — every public type, its parameters, and defaults.
 - [WebView](/docs/webview) — another Nucleus component shipped from its own repository.
-- [System tray](/docs/os/tray) — tray icons and menus from a separate repository.
 
 ---
 
@@ -4900,7 +5144,7 @@ The WebView library embeds each platform's native web engine in Compose. You wri
 
 The public API and the Android/iOS implementations follow [compose-webview-multiplatform](https://github.com/KevinnZou/compose-webview-multiplatform). ComposeNativeWebView adds a WasmJs target and a desktop path built on [`NativeView`](/docs/native-content/native-views).
 
-WebView ships from [`NucleusFramework/ComposeNativeWebview`](https://github.com/NucleusFramework/ComposeNativeWebview) with its own release cycle, like the [system tray](/docs/os/tray) and the [PDF reader](/docs/pdf). Its version number is **independent of Nucleus** — pin it separately. The artifact is `dev.nucleusframework:composewebview`, published to Maven Central.
+WebView ships from [`NucleusFramework/ComposeNativeWebview`](https://github.com/NucleusFramework/ComposeNativeWebview) with its own release cycle, like the [PDF reader](/docs/pdf). Its version number is **independent of Nucleus** — pin it separately. The artifact is `dev.nucleusframework:composewebview`, published to Maven Central.
 
 ## One API instead of one per platform
 
@@ -5487,8 +5731,8 @@ as its own Gradle artifact, so you add only the modules you use.
 | --- | --- | --- | --- | --- |
 | Cross-platform notifications | `notification-common` | yes | yes | yes |
 | Native notifications | `notification-macos`, `notification-windows`, `notification-linux` | yes | yes | yes |
-| System tray | `composenativetray` | yes | yes | yes |
-| Tray popup apps | `composenativetray-app` | yes | yes | yes |
+| System tray | [`tray`](/docs/os/tray) | yes | yes | yes |
+| Tray popup apps | [`tray-app`](/docs/os/tray/tray-app) | yes | yes | yes |
 | Global hotkeys | `global-hotkey` | yes | yes | yes |
 | Share sheet (also Android, iOS, web) | [`share`](/docs/os/share) | yes | yes | yes |
 | Widgets (also iOS, Android) | [`widget-windows`, `widget-macos`, `widget-ios`](/docs/os/widgets) | yes | yes | no |
@@ -5504,9 +5748,8 @@ as its own Gradle artifact, so you add only the modules you use.
 | SF Symbols names | `sf-symbols` | yes | no | no |
 | FreeDesktop icon names | `freedesktop-icons` | no | no | yes |
 
-Modules use the group `dev.nucleusframework` and the artifact name `nucleus.<module-name>`. The
-two tray modules drop the `nucleus.` prefix: `composenativetray` holds the icon and menu,
-`composenativetray-app` holds `TrayApp`.
+Modules use the group `dev.nucleusframework` and the artifact name `nucleus.<module-name>`. For the
+tray, `tray` holds the icon and menu, and `tray-app` holds `TrayApp`.
 
 `nucleus-application` already includes `darkmode-detector` and `spellcheck`. For notifications,
 start with `notification-common`; add a platform module when you need a feature it leaves out,
@@ -5989,14 +6232,20 @@ Draw a tray icon and its native menu from Compose on macOS, Windows, and Linux w
 `Tray` draws a system tray icon and its native menu from Compose on macOS, Windows, and Linux.
 The icon and the menu update when the state they read changes.
 
-The tray ships from [`NucleusFramework/ComposeNativeTray`](https://github.com/NucleusFramework/ComposeNativeTray)
-with its own version. Add `dev.nucleusframework:composenativetray` for `Tray` and the menu DSL,
-and `dev.nucleusframework:composenativetray-app` for [tray apps](/docs/os/tray/tray-app).
+## Add the dependency
+
+```kotlin title="build.gradle.kts"
+implementation("dev.nucleusframework:nucleus.tray:<version>")
+```
+
+`tray` holds `Tray` and the [menu DSL](/docs/os/tray/menu). It needs no window backend and does
+not depend on `nucleus-application`, so a daemon or an app without Nucleus windows can use it.
+For a popup anchored to the icon, add [`tray-app`](/docs/os/tray/tray-app) instead.
 
 ## Add a tray icon
 
 ```kotlin
-import dev.nucleusframework.composenativetray.tray.api.Tray
+import dev.nucleusframework.tray.Tray
 
 fun main() = nucleusApplication {
     Tray(
@@ -6016,7 +6265,8 @@ The icon stays while `Tray` is in the composition, so wrap it in an `if` to hide
 `menuContent = null` for an icon without a menu.
 
 Compose Desktop's `androidx.compose.ui.window.Tray` relies on AWT and does not work under
-`nucleusApplication`. Use `dev.nucleusframework.composenativetray.tray.api.Tray`. See
+`nucleusApplication`. Use `dev.nucleusframework.tray.Tray`. The tray used to ship from the
+separate `composenativetray` library; it is now part of Nucleus and shares its version. See
 [Migrate from 2.x](/docs/migrate/from-2.x).
 
 ![A tray icon and its menu in the macOS menu bar](/assets/docs/os/tray-menu-macos.png)
@@ -6026,6 +6276,9 @@ Compose Desktop's `androidx.compose.ui.window.Tray` relies on AWT and does not w
 `primaryAction` runs on a left click on macOS and Windows. On Linux, KDE fires it on a single
 click and GNOME on a double click. Without `primaryAction`, a click opens the menu.
 `onMenuOpened` runs each time the menu opens, so you can refresh data first.
+
+Both callbacks always run the latest lambdas you passed, so they see current state. A new lambda
+on each recomposition does not rebuild the tray.
 
 ## Set the icon
 
@@ -6053,14 +6306,25 @@ Tray(
 <Accordions>
 <Accordion title="Under the hood">
 
-- Compose renders the icon offscreen when its state changes and hands the pixels to the native
-  tray API. The library records the menu items during composition and rebuilds the native menu
-  when they change. It does not use AWT.
+- Compose renders the icon offscreen when its state changes and writes it to a file for the
+  native tray API. Identical renders share one file, and the cache keeps at most 64 files. Raise
+  the cap with `-Dnucleus.tray.iconCacheSize=<n>`.
+- The library records the menu items during composition and rebuilds the native menu when they
+  change. A change that keeps the same icon skips the render. It does not use AWT.
 - macOS uses an `NSStatusItem`, with light and dark variants of an untinted vector rendered ahead
   of time. Windows uses `Shell_NotifyIcon`. Linux uses a StatusNotifierItem with a DBusMenu menu.
 
 </Accordion>
 </Accordions>
+
+## Notes
+
+- Each `Tray` is independent: several trays can live in one app, and disposing one leaves the
+  others and their menus untouched.
+- Under GNOME, the AppIndicator extension opens the menu on a single click and calls
+  `primaryAction` on a double click. With no menu, a single click does nothing.
+- On Linux the tray registers as a StatusNotifierItem. When its usual bus name is taken, as can
+  happen in a Flatpak sandbox, it registers under its connection's unique name instead.
 
 ## What's next
 
@@ -6109,8 +6373,12 @@ Tray(icon = Icons.Default.Wifi, tooltip = "Network") {
 - `icon` accepts an `ImageVector` (with an optional `iconTint`), a `Painter`, or a
   `DrawableResource`. Menu icons render at 16 px.
 - `SubMenu` nests to any depth.
-- `TrayApp` takes its `menu` as a plain `TrayMenuBuilder` lambda. It offers the same functions,
-  but they are not `@Composable`.
+- Labels show as written: `&` and `_` are not mnemonics, and a `-` label is a plain item. Add
+  separators with `Divider()`.
+- A click runs the handler from the latest composition, so it sees current state.
+- The trailing lambda runs in a `ComposableTrayMenuScope`. `TrayApp` takes its `menu` as a plain
+  `TrayMenuBuilder` lambda. It offers the same functions, but they are not `@Composable`. Both
+  types live in `dev.nucleusframework.tray.menu`.
 
 ## Show shortcut hints
 
@@ -6118,8 +6386,8 @@ Tray(icon = Icons.Default.Wifi, tooltip = "Network") {
 [global hotkeys](/docs/os/global-hotkey) for that.
 
 ```kotlin
-import dev.nucleusframework.composenativetray.menu.api.Key
-import dev.nucleusframework.composenativetray.menu.api.KeyShortcut
+import dev.nucleusframework.tray.menu.Key
+import dev.nucleusframework.tray.menu.KeyShortcut
 
 Item(label = "New note", shortcut = KeyShortcut(Key.N, meta = true)) { newNote() }
 ```
@@ -6153,21 +6421,30 @@ URL: https://nucleusframework.dev/en/docs/os/tray/tray-app
 TrayApp opens a Compose popup window next to a system tray icon, for menu bar and tray utilities written in Kotlin.
 
 `TrayApp` anchors a Compose popup to a system tray icon. A left click on the icon opens the popup
-next to it, a right click opens its menu, and a click elsewhere closes the popup. Add
-`dev.nucleusframework:composenativetray-app`; it brings [`composenativetray`](/docs/os/tray).
+next to it, a right click opens its menu, and a click elsewhere closes the popup.
 
-`composenativetray-app` builds for Nucleus 2.x call `NucleusApplicationScope.backend`, which
-Nucleus 3.0 removes. Use a release built against Nucleus 3.0. See
-[Migrate from 2.x](/docs/migrate/from-2.x).
+## Add the dependency
+
+```kotlin title="build.gradle.kts"
+implementation("dev.nucleusframework:nucleus.tray-app:<version>")
+```
+
+`tray-app` brings [`tray`](/docs/os/tray) and `nucleus-application`. Its API lives in
+`dev.nucleusframework.tray.app`.
+
+`TrayApp` used to ship in the separate `composenativetray-app` library. It is now the Nucleus
+`tray-app` module: replace the dependency and the `dev.nucleusframework.composenativetray.trayapp`
+imports. See [Migrate from 2.x](/docs/migrate/from-2.x).
 
 ## Create a tray app
 
-Call `TrayApp` inside `nucleusApplication { }`. Hold a `TrayAppState` to show, hide, or resize
+Call `TrayApp` inside `nucleusApplication { }`: it extends `NucleusApplicationScope`. Hold a `TrayAppState` to show, hide, or resize
 the popup from code:
 
 ```kotlin
-import dev.nucleusframework.composenativetray.trayapp.TrayApp
-import dev.nucleusframework.composenativetray.trayapp.rememberTrayAppState
+import dev.nucleusframework.tray.app.TrayApp
+import dev.nucleusframework.tray.app.TrayWindowDismissMode
+import dev.nucleusframework.tray.app.rememberTrayAppState
 
 fun main() = nucleusApplication {
     val state = rememberTrayAppState(
@@ -6218,6 +6495,8 @@ flag. See [Hide a window from the taskbar or Dock](/docs/windows#hide-a-window-f
   menu do not count as outside clicks. In `MANUAL`, only `hide()` or a click on the icon closes it.
 - On macOS the popup joins every Space and stays when you click the wallpaper.
 - The popup keeps its composition while hidden, so its state survives a hide and show.
+- On macOS a visible popup follows its icon when other menu bar items appear or go.
+- Several `TrayApp`s each anchor their popup to their own icon.
 - On Linux the popup needs X11 or XWayland. A Wayland session without XWayland gets an opaque
   undecorated window instead: the "fallback window only" parameters below apply to it.
 
@@ -6232,13 +6511,22 @@ flag. See [Hide a window from the taskbar or Dock](/docs/windows#hide-a-window-f
 </Accordion>
 </Accordions>
 
+## Known limitations
+
+- Under GNOME, the AppIndicator extension opens the menu on a single click and calls the primary
+  action on a double click, so the popup opens on a double click. The app never sees the single
+  click, so it cannot change this.
+- Under a Linux Wayland session, a click on the desktop, the top bar, or a Wayland window does
+  not reach the popup, so `AUTO` does not close it. The popup closes from the icon, from `hide()`,
+  or from your code.
+
 ## API reference
 
 ### TrayApp parameters
 
 | Parameter | Default | Notes |
 | --- | --- | --- |
-| `icon` / `windowsIcon` + `macLinuxIcon` | required | `ImageVector`, `Painter`, or `DrawableResource`, as in `Tray`. |
+| `icon` / `iconContent` / `windowsIcon` + `macLinuxIcon` | required | `ImageVector`, `Painter`, `DrawableResource`, or a composable, as in `Tray`. |
 | `tooltip` | required | Tray icon tooltip. |
 | `state` | `null` | A `TrayAppState`; without it `TrayApp` keeps its own. |
 | `windowSize` | `null` | Initial size; falls back to the state's size, `DpSize(300.dp, 200.dp)` by default. |
@@ -9291,7 +9579,7 @@ SystemInfo.batteryInfo()?.let { battery ->
 ```
 
 - Each call reads the current values and returns; nothing polls or caches, except
-  `connectivityFlow()` and `renderTier()`. To refresh a display,
+  `connectivityFlow()`, `disksFlow()` and `renderTier()`. To refresh a display,
   call again on your own schedule, off the UI thread for the expensive ones.
 - A value the host cannot provide comes back as `null` (single values) or an empty list. No call
   throws.
@@ -9333,6 +9621,67 @@ that fails mid-stream keeps the last state instead of reporting a disconnection.
 | macOS | `NWPathMonitor`; metered means an expensive path (cellular, hotspot) or Low Data Mode | Only `FULL`, `NONE` and `UNKNOWN`: captive portals and limited access are not detected |
 | Linux | The xdg-desktop-portal `NetworkMonitor`, else NetworkManager on the system bus | Neither available: one `UNKNOWN` state |
 
+## Watch disks
+
+`disksFlow()` emits the current volumes, then the new list each time a volume is mounted,
+unmounted or remounted. The OS notifies the change, nothing is polled. All collectors share one
+native monitor, like `connectivityFlow()`. Bursts of changes are coalesced, and a change of free
+space alone is not emitted.
+
+```kotlin
+SystemInfo.disksFlow().collect { disks ->
+    externalDrives = disks.filter { it.connection == DiskConnection.EXTERNAL }
+}
+```
+
+`connection` tells how the storage is attached. Prefer it to `isRemovable`, which is also true for
+card readers and optical drives:
+
+| Connection | Meaning |
+| --- | --- |
+| `INTERNAL` | Built into the machine: SATA, NVMe, eMMC |
+| `EXTERNAL` | A hot-pluggable port or slot: USB, Thunderbolt / USB4, FireWire, SD cards |
+| `NETWORK` | A network file system: NFS, SMB / CIFS, SSHFS, WebDAV |
+| `VIRTUAL` | Backed by a file or by memory: disk images, loop devices, VHDs, RAM disks |
+| `UNKNOWN` | The platform cannot tell |
+
+`volumeId` finds a volume again after its drive letter or mount point changed. It holds the file
+system UUID or serial for a local volume, the mount source for a network volume, and `null` when
+the volume has none. It is stable on one machine; the same drive can report a different id on
+another OS.
+
+| OS | Source |
+| --- | --- |
+| Linux | `/proc/self/mountinfo` |
+| Windows | `WM_DEVICECHANGE` and the volume device interface |
+| macOS | DiskArbitration |
+
+### Refuse an eject
+
+`onEjectRequest { … }` asks your handler before a volume is ejected, so you can close the files you
+keep open there. Return `true` to let the eject proceed, `false` to refuse it: the OS then tells
+the user the volume is in use.
+
+```kotlin
+val registration = SystemInfo.onEjectRequest { disk ->
+    if (library.isOpenOn(disk.mountPoint)) library.close()
+    true
+}
+
+// Later, to remove the handler
+registration.close()
+```
+
+- The handler runs on a background thread and must answer within 3 seconds. A slower handler, or
+  one that throws, lets the eject proceed.
+- With several handlers, any refusal wins.
+- Windows asks for an Explorer eject or "Safely Remove Hardware" of a removable or external drive.
+  macOS asks for an unmount or eject through Finder, `diskutil` or DiskArbitration.
+- Forced unmounts, a drive pulled out without ejecting it, and a direct `umount` are never asked.
+  On Windows, that includes detaching a disk image (ISO, VHD).
+- Linux has no such hook: the handler is never called. Collect `disksFlow()` to react after the
+  fact.
+
 ## Detect a weak GPU
 
 `renderTier()` probes the default render device once and caches the answer. Use it to turn off
@@ -9362,7 +9711,9 @@ val lowEnd = SystemInfo.renderTier() in setOf(RenderTier.SOFTWARE, RenderTier.LE
 | `osInfo()` | `OsInfo?`: `name`, `osVersion`, `longOsVersion`, `kernelVersion`, `distributionId`, `hostName`, `cpuArch`, `uptime`, `bootTime` |
 | `cpuInfo()` | `CpuGlobalInfo?`: `globalCpuUsage`, `physicalCoreCount`, `cpus` (one `CpuInfo` per logical core: `name`, `vendorId`, `brand`, `frequency`, `cpuUsage`) |
 | `memoryInfo()` | `MemoryInfo?`: `totalMemory`, `freeMemory`, `availableMemory`, `usedMemory`, `totalSwap`, `freeSwap`, `usedSwap`, in bytes |
-| `disks()` | `List<DiskInfo>`: `name`, `fileSystem`, `mountPoint`, `totalSpace`, `availableSpace`, `kind`, `isRemovable`, `isReadOnly` |
+| `disks()` | `List<DiskInfo>`: `name`, `fileSystem`, `mountPoint`, `totalSpace`, `availableSpace`, `kind`, `isRemovable`, `isReadOnly`, `volumeId`, `connection` (`DiskConnection`) |
+| `disksFlow()` | `Flow<List<DiskInfo>>`: the current volumes, then the new list on every mount change |
+| `onEjectRequest(handler: (DiskInfo) -> Boolean)` | `AutoCloseable`: close it to remove the handler |
 | `gpus()` | `List<GpuInfo>`: name, vendor and device ids, video memory, and, where the driver reports them, `driverVersion`, `temperature`, `gpuUsage`, clocks, fan speed, power draw |
 | `batteryInfo()` | `BatteryInfo?`: `stateOfCharge` (`0.0..1.0`), `state` (`Charging`, `Discharging`, `Full`, `Unknown`), `isPluggedIn`, capacities, `cycleCount`, `health`, time estimates, device identity. `null` without a battery |
 | `networks()` | `List<NetworkInterfaceInfo>` |
@@ -9592,6 +9943,7 @@ does nothing on platforms it does not support, so you can call it from common co
 | Startup, exit, and system quit | `nucleus-application` | [Application entry point](/docs/lifecycle/application) |
 | Instance locking | `core-runtime` | [Single instance](/docs/lifecycle/single-instance) |
 | URL schemes | `core-runtime` + plugin DSL | [Deep links](/docs/lifecycle/deep-links) |
+| Verified `https://` links (Windows AppX, macOS) | `core-runtime` + plugin DSL | [App links](/docs/lifecycle/app-links) |
 | App id, version, and vendor at runtime | `core-runtime` | [App metadata](/docs/lifecycle/app-metadata) |
 | Packaging format and sandbox | `core-runtime` | [Executable type](/docs/lifecycle/executable-type) |
 | Dock menu (macOS) | `launcher-macos` | [macOS Dock menu](/docs/os/dock-taskbar/macos) |
@@ -9962,6 +10314,190 @@ For file associations, such as opening `.csv` files, use the plugin's `fileAssoc
 
 ---
 
+# App links
+
+URL: https://nucleusframework.dev/en/docs/lifecycle/app-links
+
+Open your Nucleus app from verified https:// links on a domain you own, through AppX app URI handlers on Windows and Universal Links on macOS.
+
+App links let an `https://` link on a domain you own open your app instead of the browser. They
+are the desktop counterpart of Android App Links. The link reaches the same `onDeepLink { }` as a
+[custom URL scheme](/docs/lifecycle/deep-links), so you add no runtime code.
+
+| Platform | Support | Mechanism |
+|---|---|---|
+| Windows, AppX / MSIX | Yes | `windows.appUriHandler` |
+| Windows, NSIS / MSI / Portable | No, no package identity. The build warns | |
+| macOS, signed build with a profile granting Associated Domains | Yes | Universal Links |
+| macOS, unsigned or ad hoc build, or no such profile | No, skipped. The build warns or logs | |
+| Linux | No | freedesktop has no verified-link mechanism |
+
+## Declare the hosts
+
+```kotlin title="build.gradle.kts"
+nucleus.application {
+    nativeDistributions {
+        protocol("MyApp", "myapp")               // custom scheme, every format
+        appLinks("example.com", "*.example.com") // https:// links: AppX, signed macOS builds
+        macOS {
+            provisioningProfile.set(file("packaging/MyApp.provisionprofile")) // required on macOS
+        }
+    }
+}
+```
+
+`appLinks(vararg hosts)` takes bare host names, without scheme, port, or path. One leading `*.`
+covers every subdomain. `*.example.com` matches `a.example.com` but not `example.com`, so declare
+both if you need both. The plugin lowercases and deduplicates the hosts, and fails the build on
+anything that is not a host name.
+
+Each host proves that it trusts your app with a file it serves under `/.well-known/`. Until the OS
+has checked it, links keep opening in the browser.
+
+Never declare `protocol("MyApp", "https")` to catch web links. That registers your app as a web
+browser for every `https://` URL, not as the handler of your domain.
+
+## Receive the link
+
+Handle it like any deep link:
+
+```kotlin
+fun main(args: Array<String>) = nucleusApplication(args) {
+    onDeepLink { uri: URI -> navigateTo(uri) } // https://example.com/path?q=1
+
+    DecoratedWindow(onCloseRequest = ::exitApplication) { /* ... */ }
+}
+```
+
+On Windows, the OS starts the app with the full URL as its first argument, and the
+[single-instance](/docs/lifecycle/single-instance) lock forwards it to a running instance. On
+macOS, the link arrives as a user activity, on a cold start as well as in a running app.
+
+## Set up Windows
+
+App links need package identity, so only the `AppX` format registers them. NSIS, MSI, Portable,
+and the other Windows formats ignore `appLinks(...)` and print a warning. Configure the package as described in
+[Build an AppX or MSIX package](/docs/packaging/windows#build-an-appx-or-msix-package).
+
+Serve this file at `https://<host>/.well-known/windows-app-web-link`, with no extension, over HTTPS,
+and without a redirect:
+
+```json title=".well-known/windows-app-web-link"
+[
+  {
+    "packageFamilyName": "MyCompany.MyApp_xxxxxxxxxxxxx",
+    "paths": ["*"],
+    "excludePaths": [],
+    "allowSubdomains": true
+  }
+]
+```
+
+`packageFamilyName` is your package family name, which `Get-AppxPackage` lists for an installed
+package. `allowSubdomains` is needed for a `*.` host. Check the file before you publish it:
+
+```bat
+%windir%\System32\AppHostRegistrationVerifier.exe example.com MyCompany.MyApp_xxxxxxxxxxxxx windows-app-web-link
+```
+
+No output means the file is valid. Windows re-validates the host on its own schedule, from the same
+day to 8 days later according to Microsoft.
+
+### Test on Windows
+
+1. Install the package. A sideloaded or developer-registered package opens its hosts' links even
+   when validation failed, so you can test before the file is online. A Store install depends on
+   the hosted file.
+2. Run `Start-Process 'https://example.com/test'` in PowerShell, or open the link from Win+R or
+   another app.
+3. The first time per host, Windows asks which app should open the site: your app or the default
+   browser. Settings, Apps, Apps for websites lists each host with an on/off toggle.
+
+Links clicked inside Chrome or Edge stay in the browser. `http://` links on a declared host also
+open the app.
+
+## Set up macOS
+
+Universal Links rest on the `com.apple.developer.associated-domains` entitlement. macOS refuses to
+launch an app that claims it without an embedded provisioning profile that grants it, for
+Developer ID builds as well as App Store ones. So the plugin adds it only when all of these hold:
+
+- The build is signed with a real identity (`macOS { signing { sign.set(true) } }`). Unsigned and
+  ad hoc builds, such as `runDistributable` in development, skip it.
+- `macOS { provisioningProfile }` points at a profile that grants Associated Domains. Enable the
+  capability on your App ID in the Apple Developer portal, then regenerate the profile. Without a
+  profile, or with one that lacks the capability, the build warns and leaves the entitlements
+  alone.
+
+The plugin then copies the profile to `Contents/embedded.provisionprofile` and signs the bundle
+with `applinks:<host>` for each host. It also adds `com.apple.application-identifier` and
+`com.apple.developer.team-identifier` from the profile when your entitlements lack them. This
+applies to `createDistributable` and to every signed DMG, ZIP, and PKG, JVM and GraalVM alike.
+
+If your `entitlementsFile` already declares `com.apple.developer.associated-domains`, for example
+`applinks:example.com?mode=developer`, the plugin uses it as is.
+
+Serve this file at `https://<host>/.well-known/apple-app-site-association`, with no extension and
+without a redirect:
+
+```json title=".well-known/apple-app-site-association"
+{
+  "applinks": {
+    "details": [
+      { "appIDs": ["TEAMID.com.example.myapp"], "components": [{ "/": "/app/*" }] }
+    ]
+  }
+}
+```
+
+`appIDs` holds your team ID and `bundleID`. Limit `components` to the paths your app handles:
+every other path keeps opening in the browser. macOS fetches the file through Apple's CDN, and
+`https://app-site-association.cdn-apple.com/a/v1/<host>` shows what the CDN holds. GitHub Pages
+serves it as `application/octet-stream`, which works.
+
+### Test on macOS
+
+1. Build a signed app, then check its entitlements:
+   `codesign -d --entitlements - --xml MyApp.app | plutil -p -` must list `applinks:<host>`.
+2. Install the app, for example in `~/Applications`, and launch it once.
+3. In Safari, open a link on your host. Safari loads the page and shows a banner offering to open
+   it in your app. Its Open button delivers the link to `onDeepLink`.
+
+A URL you type in the address bar, or pass to `open https://…`, always loads in the browser.
+Chrome ignores Universal Links.
+
+<Accordions>
+<Accordion title="Under the hood">
+
+- On AppX, `appLinks(...)` becomes a `windows.appUriHandler` extension with one `uap3:Host` per
+  exact host and one `uap5:Host` per wildcard. The plugin merges it with the
+  [widgets](/docs/os/widgets) extensions and your own `customExtensions` into the single file
+  electron-builder accepts.
+- Windows passes the URL as `argv[0]` of the full-trust executable, which `DeepLinkHandler` already
+  reads.
+- On macOS, Safari hands the link to AppKit as an `NSUserActivity`. The Tao app delegate turns its
+  `webpageURL` into the same event as a custom-scheme Apple Event, which reaches `onDeepLink`.
+
+</Accordion>
+</Accordions>
+
+## API reference
+
+| Symbol | Notes |
+|---|---|
+| `appLinks(vararg hosts)` | Gradle DSL in `nativeDistributions`. Bare host names, one optional leading `*.`. |
+| `appLinkHosts` | `MutableList<String>`, the hosts `appLinks` collects. |
+| `macOS { provisioningProfile }` | Required on macOS: a profile granting Associated Domains. |
+| `NucleusApplicationScope.onDeepLink(block: (URI) -> Unit)` | Receives the `https://` URI. |
+
+## What's next
+
+- [Deep links](/docs/lifecycle/deep-links): custom URL schemes and `DeepLinkHandler`.
+- [Building for Windows](/docs/packaging/windows#build-an-appx-or-msix-package): the AppX package.
+- [Code signing](/docs/packaging/code-signing): the macOS signing identity app links need.
+
+---
+
 # Launch at login
 
 URL: https://nucleusframework.dev/en/docs/lifecycle/background/launch-at-login
@@ -10141,6 +10677,8 @@ cannot. See [Executable type](/docs/lifecycle/executable-type#detect-a-sandbox).
 - `CronExpression.everyHour()` fires at the top of each wall-clock hour, unlike `periodic(id, 1.hours)`.
 - On macOS, an uninstall leaves the entries in place. Call `cancelAll()` from your sign-out or
   reset flow.
+- Inside a Flatpak, `isAvailable()` returns `false` and `enqueue` returns `false`: systemd cannot
+  reach the sandboxed app.
 - To test tasks without the OS, see [Scheduler testing](/docs/lifecycle/background/scheduler-testing).
 
 <Accordions>
@@ -11111,6 +11649,13 @@ macOS {
 
 The top-level `fileAssociation(...)` always uses `Editor` and `Default` on macOS.
 
+## Open https:// links with Universal Links
+
+`appLinks(...)` on `nativeDistributions` adds the `com.apple.developer.associated-domains`
+entitlement to signed builds whose `provisioningProfile` grants Associated Domains. The plugin
+embeds the profile as `Contents/embedded.provisionprofile`. Unsigned builds skip it. See
+[App links](/docs/lifecycle/app-links#set-up-macos).
+
 ## Customize Info.plist and launch agents
 
 ```kotlin title="build.gradle.kts"
@@ -11290,7 +11835,8 @@ windows {
 
 ## Add file associations and deep links
 
-Associations and protocols declared on `nativeDistributions` reach every Windows format:
+Associations and protocols declared on `nativeDistributions` reach every Windows format, AppX
+included:
 
 ```kotlin title="build.gradle.kts"
 nativeDistributions {
@@ -11299,7 +11845,11 @@ nativeDistributions {
 }
 ```
 
-Use `windows.fileAssociation(...)` to set a Windows-specific icon.
+Use `windows.fileAssociation(...)` to set a Windows-specific icon. In an AppX package, the plugin
+lowercases the extension, since the manifest only accepts lowercase names.
+
+To open verified `https://` links on your own domain, declare them with `appLinks(...)`. Only AppX
+registers them. See [App links](/docs/lifecycle/app-links).
 
 ## Bundle the Visual C++ runtime
 
@@ -12094,6 +12644,26 @@ After `installAndRestart` or `installAndQuit`, the next launch sees `wasJustUpda
 `true`, and `consumeUpdateEvent()` returns an `UpdateEvent(previousVersion, newVersion, updateLevel)`
 for a "What's new" screen.
 
+### Detect a failed install on Linux
+
+A DEB or RPM install runs after the app exits, and the app relaunches whether it succeeded or not.
+At startup, `consumeInstallFailure()` returns the failure of the last install, then clears it:
+
+```kotlin
+updater.consumeInstallFailure()?.let { failure ->
+    showError("Update to ${failure.version} failed (${failure.exitCode}): ${failure.output}")
+}
+```
+
+- `version` is the version the install tried to reach, `null` when unknown.
+- `exitCode` is the installer's exit status. For `pkexec`, `126` means the user dismissed the
+  password prompt.
+- `output` holds the end of the installer's output, where its error message is. The full output
+  stays in `nucleus-install.log` in the application data directory until the next install.
+
+A failure is reported only while the app still runs the version that attempted the install. Other
+formats return `null`.
+
 ## Configure enterprise networks
 
 Behind a proxy with a private root CA, the JDK `HttpClient` fails the TLS handshake. Add
@@ -12137,6 +12707,8 @@ logs why and falls back to the password prompt.
   manifest. On Windows it runs NSIS with `/S` and MSI with `msiexec /passive` after the app exits.
 - The DEB and RPM update script passes every path as a single-quoted literal, since the package
   name comes from the manifest.
+- After a DEB or RPM install, the script relaunches the app from the app's own directory, else
+  `$HOME`, else `/`, so a working directory deleted since launch does not stop the relaunch.
 - Silent Linux updates go through a root-owned `/opt/<App>/nucleus-update-helper` that verifies the
   detached `.asc` against your bundled public key before it runs `dpkg -i` or `rpm -U`.
 
@@ -12155,6 +12727,7 @@ logs why and falls back to the password prompt.
 - `fun installAndQuit(installerFile: File)`: installs silently and exits without relaunching.
 - `fun isUpdateSupported(): Boolean`: whether the current install can update itself.
 - `fun wasJustUpdated(): Boolean`, `fun consumeUpdateEvent(): UpdateEvent?`
+- `fun consumeInstallFailure(): InstallFailure?`: the failed DEB or RPM install, as `InstallFailure(version, exitCode, output)`, or `null`.
 - `val currentVersion: String`
 
 ### Result and level types
@@ -16233,6 +16806,7 @@ From `AbstractDistributions`, also available under `nativeApplication { distribu
 | `artifactName` | `String` | `"${name}-${version}-${os}-${arch}.${ext}"` | Output file name template |
 | `trustedCertificates` | `ConfigurableFileCollection` | | CA certificates added to the bundled `cacerts`. See [Trusted certificates](/docs/packaging/trusted-certificates) |
 | `protocols`, `protocol(name, vararg schemes)` | `MutableList<UrlProtocol>` | | Deep-link URL schemes |
+| `appLinkHosts`, `appLinks(vararg hosts)` | `MutableList<String>` | | Hosts whose verified `https://` links open the app: AppX on Windows, signed builds with a `macOS { provisioningProfile }` granting Associated Domains on macOS. See [App links](/docs/lifecycle/app-links) |
 | `fileAssociation(mimeType, extension, description, linuxIconFile?, windowsIconFile?, macOSIconFile?)` | | | Registers the association on all three OSes |
 | `sandboxing { }` | `SandboxingSettings` | | `keepNativeLibsInJars(vararg)`: JAR name substrings whose native libraries stay untouched in sandboxed builds |
 | `signing { }` | `UnifiedSigningSettings` | | `macOS { }`, `windows { }`, `linux { }` in one place. Same objects as the per-OS `signing` blocks |
@@ -16291,7 +16865,7 @@ jpackage builds `RawAppImage`, the bare app image. electron-builder builds every
 | `dockName` | `String?` | |
 | `setDockNameSameAsPackageName` | `Boolean` | Default `true` |
 | `entitlementsFile`, `runtimeEntitlementsFile` | `RegularFileProperty` | App and JVM runtime entitlements |
-| `provisioningProfile`, `runtimeProvisioningProfile` | `RegularFileProperty` | |
+| `provisioningProfile`, `runtimeProvisioningProfile` | `RegularFileProperty` | [App links](/docs/lifecycle/app-links) need a `provisioningProfile` that grants Associated Domains |
 | `storeKitConfiguration` | `RegularFileProperty` | A `.storekit` file served to the app by `runStoreKit`. See [StoreKit Testing](/docs/mac-app-store/storekit-testing) |
 | `macOsSdkVersion` | `String?` | Default `"26.0"`. `vtool` writes it into the launcher's `LC_BUILD_VERSION`, which gates Liquid Glass |
 | `fileAssociation(mimeType, extension, description, iconFile?, role?, rank?)` | | `role`: `MacOSDocumentRole` (default `Editor`), `rank`: `MacOSHandlerRank` (default `Default`). See [Declare document types](/docs/packaging/macos#declare-document-types) |
@@ -17097,13 +17671,13 @@ See [Enable it in dev runs](/docs/lifecycle/single-instance#enable-it-in-dev-run
 
 **Cause.** The window event loop must run on macOS thread 0, and Hot Reload's `JavaExec` task
 does not pass `-XstartOnFirstThread`. The Nucleus plugin adds the flag, but only when the
-project declares `nucleus.decorated-window-tao` itself. An app that gets it through
+project declares `nucleus.window-runtime` itself. An app that gets it through
 `nucleus-application` has it only as a transitive dependency, so the plugin skips the flag.
 
 **Fix.** Declare the dependency explicitly:
 
 ```kotlin title="build.gradle.kts"
-implementation("dev.nucleusframework:nucleus.decorated-window-tao:<version>")
+implementation("dev.nucleusframework:nucleus.window-runtime:<version>")
 ```
 
 ## Migration
@@ -17119,6 +17693,28 @@ and the backend selection API went with them.
 **Fix.** Drop the `NucleusBackend` import, the `backend` argument, and the
 `decorated-window-awt`, `-jbr`, or `-jni` dependency. See
 [Remove the backend selection](/docs/migrate/from-2.x#remove-the-backend-selection).
+
+### Build fails: "Nucleus requires Compose Multiplatform 1.13 or newer"
+
+**Symptom.** After an upgrade to 3.0, packaging or `run` fails with this message and the
+`org.jetbrains.compose.ui:ui-desktop` version that resolved.
+
+**Cause.** The Tao runtime is compiled against Compose 1.13 internals. On an older Compose it would
+fail at run time with `NoClassDefFoundError` or `NoSuchMethodError`, so the plugin stops the build.
+
+**Fix.** Apply `org.jetbrains.compose` 1.13 and remove the `strictly`, `force` or BOM constraint
+that pins Compose. See [Move to Compose 1.13](/docs/migrate/from-2.x#move-to-compose-113).
+
+### Dependency not found: nucleus.decorated-window-*
+
+**Symptom.** Gradle cannot resolve `dev.nucleusframework:nucleus.decorated-window-tao` or another
+`decorated-window-*` artifact at the 3.0 version.
+
+**Cause.** 3.0 renamed the family `window-*`.
+
+**Fix.** Use `nucleus.window-runtime`, `nucleus.window-core`, `nucleus.window-jewel`,
+`nucleus.window-material2` or `nucleus.window-material3`. Imports do not change. See
+[Rename the window modules](/docs/migrate/from-2.x#rename-the-window-modules).
 
 ### Unresolved reference 'JewelDecoratedWindow'
 
@@ -17140,7 +17736,7 @@ See [Toolkits](/docs/toolkits#open-a-toolkit-window).
 
 ### Jewel dependency fails to resolve on an older JDK
 
-**Symptom.** Gradle refuses the `nucleus.decorated-window-jewel` artifact with a message about
+**Symptom.** Gradle refuses the `nucleus.window-jewel` artifact with a message about
 an incompatible Java version.
 
 **Cause.** The Jewel toolkit is compiled for JDK 25, and your build targets an older one.
@@ -17433,9 +18029,9 @@ real apps. See [Tool windows](/docs/tool-windows).
 - **Compose window API v2 types.** Nucleus ships an AWT-free copy in
   `dev.nucleusframework.window.tao.v2`. If JetBrains decouples the upstream types from AWT, you
   will import those instead.
-- **Pinch and rotation in Compose gestures.** In Compose 1.12, `detectTransformGestures` does not
+- **Pinch and rotation in Compose gestures.** In Compose 1.13, `detectTransformGestures` does not
   see `Scale` events, and Compose has no rotation event.
-- **Tao updates.** Fixes from Tao releases after 0.35 reach Nucleus by hand.
+- **Tao updates.** Fixes from Tao releases after 0.37 reach Nucleus by hand.
 
 ## Under consideration
 
@@ -17445,7 +18041,6 @@ No commitment and no date. Open an issue if you need one of these:
 | --- | --- |
 | `clipboard` | HTML and RTF clipboard flavors and a change watcher. Text, images and file lists already work, see [Linux and Wayland](/docs/windows/linux-wayland). |
 | Screen recording | Video capture of a display or a window. Still images already work, see [Screen capture](/docs/os/screen-capture). |
-| Volume events | Volume UUIDs, internal, external and network classification, and mount, unmount and eject events in `system-info` |
 
 ## Influence the order
 
@@ -17473,11 +18068,30 @@ the new modules, features, bug fixes, and breaking changes in that version.
 
 **Released: TBD**
 
-Nucleus 3.0 keeps one window backend, Tao, and removes the AWT, JBR and JNI window modules.
-The major version marks the API breaks: read the
+Nucleus 3.0 keeps one window backend, Tao, and removes the AWT, JBR and JNI window modules. It
+ships together with Compose Multiplatform 1.13, which it requires. The major version marks the API
+breaks: read the
 [migration guide](/docs/migrate/from-2.x) before you upgrade, and work through its checklist.
 
 ### Breaking changes
+
+- **Compose Multiplatform 1.13 is required** (#671, #934). The Tao runtime is built against
+  Compose 1.13 internals. The build fails when `org.jetbrains.compose.ui:ui-desktop` resolves to an
+  older version, and warns when the `org.jetbrains.compose` plugin is older than 1.13. See
+  [Move to Compose 1.13](/docs/migrate/from-2.x#move-to-compose-113).
+- **The `decorated-window-*` modules are renamed `window-*`** (#967). `decorated-window-tao` is
+  now `window-runtime`; `-core`, `-jewel`, `-material2` and `-material3` keep their suffix. Only the
+  Gradle coordinates change, not the Kotlin packages. See
+  [Rename the window modules](/docs/migrate/from-2.x#rename-the-window-modules).
+- **The tray is part of Nucleus** (#948). ComposeNativeTray becomes the `tray` module
+  (`nucleus.tray`, icon and menu, no window runtime needed) and the `tray-app` module
+  (`nucleus.tray-app`, `TrayApp`). The packages move from `dev.nucleusframework.composenativetray`
+  to `dev.nucleusframework.tray`, and the tray shares the Nucleus version. The Windows, macOS and
+  Linux backends are rewritten after torture suites. See
+  [Move the tray to the Nucleus tray modules](/docs/migrate/from-2.x#move-the-tray-to-the-nucleus-tray-modules).
+- **Window API v2 providers follow Compose 1.13** (#934). `WindowPositionProvider.CenteredOnScreen`
+  is `CenteredInScreenBounds` and `AlignedToScreen` is `AlignedToScreenAvailableBounds`. See
+  [Window state](/docs/windows/window-state).
 
 - **`GitHubProvider` takes no token** (#790). `GitHubProvider(owner, repo, token)` no longer
   compiles; private repositories and GitHub Enterprise Server use the new
@@ -17490,7 +18104,7 @@ The major version marks the API breaks: read the
 - **Tao is the only window backend** (#593). `decorated-window-awt`, `decorated-window-jbr` and
   `decorated-window-jni` are gone, along with `NucleusBackend`, `LocalNucleusBackend`,
   `nucleusApplication(backend = …)` and `NucleusApplicationScope.backend`.
-  `nucleus-application` now brings `decorated-window-tao` itself. See
+  `nucleus-application` now brings `window-runtime` (formerly `decorated-window-tao`) itself. See
   [Remove the backend selection](/docs/migrate/from-2.x#remove-the-backend-selection).
 - **No AWT windows** (#593). Compose Desktop's `Window`, `Dialog` and `Tray` are unsupported,
   `NucleusWindowUnsafe.awtWindow` / `awtDialog` are removed, and the receiver-less AWT overloads
@@ -17510,6 +18124,12 @@ The major version marks the API breaks: read the
   [Choose a PKG channel](/docs/packaging/macos#choose-a-pkg-channel).
 
 ### Behavior changes
+
+- **Tray menu labels are literal** (#948). `&` and `_` are no longer mnemonics, and a `-` label is
+  an item; use `Divider()` for separators. Each tray is independent, and callbacks always run the
+  latest lambdas. See [Tray menu](/docs/os/tray/menu).
+- **Each window has its own `ViewModelStore` and lifecycle owner** (#913), and view models of
+  relocatable content stay with that content when it moves between windows. See [Windows](/docs/windows).
 
 - **AppX is no longer sandboxed** (#793). It builds through the regular Windows pipeline, which adds
   `packageGraalvmAppX`, and `ExecutableRuntime.isSandboxed()` returns `false` there; use `isAppX()`.
@@ -17598,6 +18218,21 @@ The major version marks the API breaks: read the
   [Dark mode](/docs/os/theme/dark-mode#how-nucleusapplication-provides-the-theme).
 
 ### New features
+
+- **App links** (#939). `nativeDistributions { appLinks("example.com") }` opens verified
+  `https://` links in the app: Windows AppX packages through `windows.appUriHandler`, signed macOS
+  builds through Universal Links. Links arrive in `onDeepLink`. See [App links](/docs/lifecycle/app-links).
+- **Disk details and eject requests** (#888). `DiskInfo` gains `volumeId` and `connection`,
+  `disksFlow()` follows disks as they come and go, and `onEjectRequest { }` can refuse an eject on
+  Windows and macOS. See [System info](/docs/os/system-info).
+- **Failed Linux installs are reported** (#910). After a deb or rpm install fails, the app keeps
+  running and `consumeInstallFailure()` returns the version, exit code and output. See
+  [Auto-update](/docs/packaging/auto-update).
+- **Dropped text and URLs** on Windows and Linux (#947, #930). Read them from
+  `event.taoPayload`. See [Drag and drop](/docs/input/drag-and-drop).
+- **`NativeView(placedAsOverlay = true)`** on macOS (#924, #920) places the view above Compose,
+  clipped by its Compose ancestors. See [Native views](/docs/native-content/native-views).
+- **Direct touch on macOS 27** (#893, #892): touchscreens and Sidecar reach Compose as touch input. See [Pen and stylus](/docs/input/pen-stylus).
 
 - **`microsoft-store` module** (#566). Reads the Microsoft Store license and free trial of a paid
   app, sells the full version and add-ons (durables, consumables, subscriptions) from inside the
@@ -17775,11 +18410,37 @@ The major version marks the API breaks: read the
 
 ### Dependencies
 
-- **electron-builder 26.17.0** (#743).
-- **Kotlin 2.4.20, Compose Multiplatform 1.12.1, Jewel 0.41.0** (#723). Apps need Kotlin 2.4.20
-  or later and Compose 1.12.1. See [Compatibility](/docs/start/install#compatibility).
+- **Kotlin 2.4.21, Compose Multiplatform 1.13.0, Jewel 0.43.0** (#934, #966). Apps need Kotlin
+  2.4.21 or later and Compose 1.13. See [Compatibility](/docs/start/install#compatibility).
+- **electron-builder 26.18.1** (#940).
+- **Vendored Tao 0.37.3** (#950).
+- **GraalVM 25i6 (25.6.5.1) by default** for the innovation channel (#964).
 
 ### Bug fixes
+
+- **AppX packages get their file associations** (#937).
+- **Typed text arrives after its key-down** on macOS and Linux, and input-method presses stay with
+  the input method (#949).
+- **Rendering fixes**: X11 windows no longer flash transparent on focus changes (#956), Wayland
+  presents keep pace when a window is occluded (#960, #958), macOS resize steps present in the
+  window's own transaction (#955, #953), hidden layered GL surfaces on Windows complete their
+  paint (#926), and windows paint again after the console display comes back on (#971, #962).
+- **Window moves**: a macOS dialog drags at the pointer's pace (#954), and dragging a window partly
+  off-screen no longer stutters on Windows (#968).
+- **Wrap-content dialogs** are sized from the requested width at any scale (#933, #890).
+- **A modal dialog hands focus back to its owner** when it closes (#946, #832), and a focused
+  native popup layer receives the keyboard on Windows.
+- **A `NativeView` leaving composition** during the blending-overlay pass no longer crashes on
+  Windows (#970, #901).
+- **The watchdog** no longer reports a hang an `expectUnresponsive` scope left behind (#969, #643).
+- **GraalVM**: headless native images skip `libfontmanager` (#942), and sandboxed images redirect
+  cached native libraries (#941).
+- **Linux deb/rpm updates relaunch** from a working directory that exists (#959).
+- **The Linux scheduler reports itself unavailable inside a Flatpak** (#965), and Flathub manifests
+  follow Flathub's key order (#961).
+- **`ProcessInfo.cmd` reports the full argv** on Linux and macOS (#932, #785).
+- **Linux MPRIS** keeps track IDs on metadata refreshes, extrapolates the position and stops it at
+  the track length (#905, #925, #931).
 
 - **A Nucleus app inside a Flatpak behaves as one** (#897). `ExecutableRuntime.type()` reports
   `FLATPAK` for a repackaged archive, the Wayland `app_id` is the Flatpak app id, and the title bar
