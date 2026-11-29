@@ -183,7 +183,7 @@ export const kmpT = {
 
   // Desktop
   desktopApis: { en: `${MODULE_COUNT} Kotlin modules · Native Access via Kotlin/Native`, fr: `${MODULE_COUNT} modules Kotlin · accès natif via Kotlin/Native` } as Bi<string>,
-  desktopUi: { en: 'macOS · Fluent · Yaru in Compose + native overlay', fr: 'macOS · Fluent · Yaru en Compose + overlay natif' } as Bi<string>,
+  desktopUi: { en: 'Material · Jewel chrome in Compose + native overlay', fr: 'Chrome Material · Jewel en Compose + overlay natif' } as Bi<string>,
   desktopInput: { en: 'Mouse · keyboard · multi-touch · pen · Wayland gestures', fr: 'Souris · clavier · multi-touch · stylet · gestes Wayland' } as Bi<string>,
   desktopOpt: { en: 'GraalVM closed-world · JIT + AOT cache · native-lib stripping', fr: 'GraalVM closed-world · cache JIT + AOT · stripping des libs natives' } as Bi<string>,
   desktopPkg: { en: '18 formats, signed + notarized', fr: '18 formats, signés + notarisés' } as Bi<string>,
