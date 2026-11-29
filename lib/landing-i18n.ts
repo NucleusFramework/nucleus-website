@@ -25,6 +25,7 @@ export const MODULE_COUNT = Number(process.env.NUCLEUS_MODULE_COUNT) || 40;
 export const navT = {
   docs: { en: 'Docs', fr: 'Docs' } as Bi<string>,
   nativeApis: { en: 'Native APIs', fr: 'APIs natives' } as Bi<string>,
+  stores: { en: 'Stores', fr: 'Stores' } as Bi<string>,
   download: { en: 'Download', fr: 'Télécharger' } as Bi<string>,
   changelog: { en: 'Changelog', fr: 'Changelog' } as Bi<string>,
   getStarted: { en: 'Get started', fr: 'Démarrer' } as Bi<string>,
@@ -158,7 +159,7 @@ export const kmpT = {
   desktopInput: { en: 'Mouse · keyboard · multi-touch · pen · Wayland gestures', fr: 'Souris · clavier · multi-touch · stylet · gestes Wayland' } as Bi<string>,
   desktopOpt: { en: 'GraalVM closed-world · JIT + AOT cache · native-lib stripping', fr: 'GraalVM closed-world · cache JIT + AOT · stripping des libs natives' } as Bi<string>,
   desktopPkg: { en: '18 formats, signed + notarized', fr: '18 formats, signés + notarisés' } as Bi<string>,
-  desktopDist: { en: 'MS Store · App Store · Snap · GitHub · auto-update', fr: 'MS Store · App Store · Snap · GitHub · mise à jour auto' } as Bi<string>,
+  desktopDist: { en: 'MS Store · Mac App Store · Flathub · Snap · GitHub · auto-update', fr: 'MS Store · Mac App Store · Flathub · Snap · GitHub · mise à jour auto' } as Bi<string>,
 };
 
 // =====================================================================
@@ -201,8 +202,8 @@ export const componentsT = {
     ),
   } as Bi,
   subtitle: {
-    en: 'Each one replaces four native engines you\'d otherwise write, test, and keep in sync — behind a single composable identical on Android, iOS, web, and desktop.',
-    fr: 'Chacun remplace quatre moteurs natifs qu\'il faudrait sinon écrire, tester et garder synchronisés — derrière un seul composable identique sur Android, iOS, web et desktop.',
+    en: 'Each one replaces the native engines you\'d otherwise write, test, and keep in sync — behind a single Kotlin API, the same on desktop, Android, iOS and, where it applies, the web.',
+    fr: 'Chacun remplace les moteurs natifs qu\'il faudrait sinon écrire, tester et garder synchronisés — derrière une seule API Kotlin, identique sur desktop, Android, iOS et, quand c\'est pertinent, le web.',
   } as Bi<string>,
   replaces: { en: 'replaces', fr: 'remplace' } as Bi<string>,
   comingSoon: { en: 'Coming soon', fr: 'Prochainement' } as Bi<string>,
@@ -503,6 +504,86 @@ export const shipT = {
   osMacos: { en: 'macOS', fr: 'macOS' } as Bi<string>,
   // CTA
   ctaDocs: { en: 'Reference release workflow', fr: 'Workflow de release de référence' } as Bi<string>,
+};
+
+// =====================================================================
+// Stores — Microsoft Store, Mac App Store, Flathub
+// =====================================================================
+export const storesT = {
+  eyebrow: { en: 'Stores, built in', fr: 'Stores intégrés' } as Bi<string>,
+  title: {
+    en: React.createElement(React.Fragment, null,
+      'Sell on ',
+      React.createElement('span', { className: 'hero-grad' }, 'every desktop store'),
+      ', from Kotlin.',
+    ),
+    fr: React.createElement(React.Fragment, null,
+      'Vends sur ',
+      React.createElement('span', { className: 'hero-grad' }, 'chaque store desktop'),
+      ', depuis Kotlin.',
+    ),
+  } as Bi,
+  subtitle: {
+    en: 'The Microsoft Store, the Mac App Store and Flathub each get a Gradle setup that builds the package they accept and a Kotlin module that talks to them from the installed app: licenses, trials, in-app purchases and in-app updates. No Swift, no C#, no store SDK to wrap.',
+    fr: 'Le Microsoft Store, le Mac App Store et Flathub ont chacun une configuration Gradle qui produit le package qu\'ils acceptent, et un module Kotlin qui leur parle depuis l\'app installée : licences, essais, achats intégrés et mises à jour dans l\'app. Pas de Swift, pas de C#, pas de SDK de store à encapsuler.',
+  } as Bi<string>,
+  newIn: { en: 'New in 3.0', fr: 'Nouveau en 3.0' } as Bi<string>,
+  guide: { en: 'Read the guide', fr: 'Lire le guide' } as Bi<string>,
+  labNote: {
+    en: 'The Nucleus Lab, our test bench, calls every function of the three modules.',
+    fr: 'Le Nucleus Lab, notre banc de test, appelle chaque fonction des trois modules.',
+  } as Bi<string>,
+  // Microsoft Store
+  msName: { en: 'Microsoft Store', fr: 'Microsoft Store' } as Bi<string>,
+  msOs: { en: 'Windows', fr: 'Windows' } as Bi<string>,
+  msPoints: {
+    en: [
+      'The app\'s license and a free trial, converted from inside the app',
+      'Add-ons: durables, consumables and subscriptions',
+      'Store updates found and installed without leaving the app',
+      'Every tagged version submitted to Partner Center from CI',
+    ],
+    fr: [
+      'La licence de l\'app et un essai gratuit, converti depuis l\'app',
+      'Add-ons : durables, consommables et abonnements',
+      'Mises à jour du Store trouvées et installées sans quitter l\'app',
+      'Chaque version taguée soumise à Partner Center depuis la CI',
+    ],
+  } as Bi<string[]>,
+  // Mac App Store
+  macName: { en: 'Mac App Store', fr: 'Mac App Store' } as Bi<string>,
+  macOs: { en: 'macOS', fr: 'macOS' } as Bi<string>,
+  macPoints: {
+    en: [
+      'In-app purchases and subscriptions over StoreKit 2',
+      'A paid app\'s proof of purchase, checked on this Mac',
+      'The App Store PKG, from a JVM build or a GraalVM native image',
+      'StoreKit Testing with runStoreKit: no Apple account, no Xcode',
+    ],
+    fr: [
+      'Achats intégrés et abonnements via StoreKit 2',
+      'La preuve d\'achat d\'une app payante, vérifiée sur ce Mac',
+      'Le PKG App Store, depuis un build JVM ou une image native GraalVM',
+      'StoreKit Testing avec runStoreKit : sans compte Apple, sans Xcode',
+    ],
+  } as Bi<string[]>,
+  // Flathub
+  flathubName: { en: 'Flathub', fr: 'Flathub' } as Bi<string>,
+  flathubOs: { en: 'Linux', fr: 'Linux' } as Bi<string>,
+  flathubPoints: {
+    en: [
+      'The whole Flathub repository generated: manifest, AppStream, desktop entry, icons',
+      'Closed source welcome: it repackages the tar.gz your release already ships',
+      'Updates from the app\'s remote, installed and restarted from inside the app',
+      'Sandbox-aware: preferences, user CAs and notifications work inside Flatpak',
+    ],
+    fr: [
+      'Tout le dépôt Flathub généré : manifeste, AppStream, entrée desktop, icônes',
+      'Code fermé bienvenu : il réempaquette le tar.gz que ta release publie déjà',
+      'Mises à jour depuis le remote de l\'app, installées et relancées depuis l\'app',
+      'Conscient du sandbox : préférences, CA utilisateur et notifications marchent dans Flatpak',
+    ],
+  } as Bi<string[]>,
 };
 
 export const installT = {

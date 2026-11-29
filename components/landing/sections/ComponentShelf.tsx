@@ -30,6 +30,30 @@ const COMPONENTS: ShippedComponent[] = [
     name: { en: 'Share sheet', fr: 'Feuille de partage' },
     replaces: ['Sharesheet', 'UIActivityViewController', 'NSSharingServicePicker', 'Web Share API', 'Windows Share', 'XDG portal'],
   },
+  {
+    api: 'Geolocation.currentLocation()',
+    pkg: 'dev.nucleusframework:nucleus.location',
+    name: { en: 'Location', fr: 'Localisation' },
+    replaces: ['LocationManager', 'Core Location', 'Geolocation API', 'WinRT Geolocator', 'GeoClue'],
+  },
+  {
+    api: 'SpeechRecognition.start { }',
+    pkg: 'dev.nucleusframework:nucleus.speech-recognition',
+    name: { en: 'Speech recognition', fr: 'Reconnaissance vocale' },
+    replaces: ['SpeechRecognizer', 'SFSpeechRecognizer', 'SAPI'],
+  },
+  {
+    api: 'Authenticator.authenticate(prompt)',
+    pkg: 'dev.nucleusframework:nucleus.authentication',
+    name: { en: 'Biometric authentication', fr: 'Authentification biométrique' },
+    replaces: ['BiometricPrompt', 'LAContext', 'Windows Hello', 'polkit'],
+  },
+  {
+    api: 'NucleusWidget',
+    pkg: 'dev.nucleusframework:nucleus.widget-runtime',
+    name: { en: 'Home-screen widgets', fr: 'Widgets d\'écran d\'accueil' },
+    replaces: ['RemoteViews (Android)', 'WidgetKit (iOS)', 'WidgetKit (macOS)', 'Windows Widgets'],
+  },
 ];
 
 interface ComponentShelfProps {
