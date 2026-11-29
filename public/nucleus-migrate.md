@@ -34,7 +34,7 @@ You are performing an interactive migration to Nucleus 3.0: **detect → intervi
 
 Live docs: https://nucleusframework.dev (full text: https://nucleusframework.dev/llms-full.txt). Official build-migration guide: https://nucleusframework.dev/en/docs/migrate/from-jb-compose. Upgrade guide from 2.x: https://nucleusframework.dev/en/docs/migrate/from-2.x
 
-Nucleus 3.0 has one window backend, Tao. `nucleus-application` depends on `window-runtime` through `api`, so there is no backend to choose. Compose Desktop's AWT `Window`, `Dialog` and `Tray` are unsupported. Never offer an AWT, JBR or JNI window backend, `NucleusBackend`, or a `backend =` argument: 3.0 removed them.
+Nucleus 3.0 has one window backend, Tao. `nucleus-application` depends on `window-runtime` through `api`, so there is no backend to choose. Compose Desktop's AWT `Window`, `DialogWindow` and `Tray` are unsupported: `dev.nucleusframework.application.Window` / `DialogWindow` replace the first two with the same parameters and the platform's own title bar (an import change). Never offer an AWT, JBR or JNI window backend, `NucleusBackend`, or a `backend =` argument: 3.0 removed them.
 
 ### Phase 1 — Scan
 
@@ -86,7 +86,7 @@ Produce a short numbered plan from the answers (only the selected phases), show 
 1. **Prerequisites**: Gradle wrapper 9.0+, Kotlin 2.4.21+, Compose Multiplatform 1.13.0+, consistent `jvmToolchain(N)` across ALL modules (KMP especially). Skip Node.js: the plugin downloads it for installer packaging.
 2. **Gradle migration** (Gradle reference): add plugin, swap `compose.desktop.application {}` → `nucleus.application {}` (they cannot coexist), swap DSL imports, add runtime deps.
    *Checkpoint*: `./gradlew tasks --group nucleus` lists tasks; `./gradlew run` still launches the unmodified app.
-3. **Window shell** (Window shell reference): main() → `nucleusApplication {}` + `[Material|Jewel]DecoratedWindow`, title bar, theme-wraps-window inversion, secondary windows via `HostedWindow`/scope pattern.
+3. **Window shell** (Window shell reference): main() → `nucleusApplication {}` + `Window` from `dev.nucleusframework.application` (platform title bar, import change) or `[Material|Jewel]DecoratedWindow` (Compose title bar), title bar, theme-wraps-window inversion, secondary windows via `HostedWindow`/scope pattern.
    *Checkpoint*: `./gradlew run` — user visually validates chrome, drag, fullscreen, minimize, secondary windows, dark-mode flip.
 4. **AWT removal** (AWT reference): triage every `awt`/`swing`/`window` hit from the scan with the table; migrate or consciously keep (record which). Drop `kotlinx-coroutines-swing`, `apple.awt.*` props.
    *Checkpoint*: compile + run + exercise each touched feature (file dialogs, links, clipboard…).
@@ -154,12 +154,12 @@ SKIP_DIRS = {".git", ".gradle", "build", "node_modules", ".idea", ".kotlin", "ou
 SOURCE_PATTERNS = [
     # --- Entry point / window shell ---
     ("window", "compose_application", r"import\s+androidx\.compose\.ui\.window\.(application|singleWindowApplication)", "Compose Desktop AWT application {} entry point"),
-    ("window", "compose_window", r"import\s+androidx\.compose\.ui\.window\.Window\b", "androidx Window composable (AWT-backed, unsupported in Nucleus 3.0)"),
+    ("window", "compose_window", r"import\s+androidx\.compose\.ui\.window\.Window\b", "androidx Window composable (AWT-backed, unsupported in Nucleus 3.0: import dev.nucleusframework.application.Window instead)"),
     ("window", "undecorated", r"undecorated\s*=\s*true", "Undecorated window (custom title bar likely)"),
     ("window", "transparent_window", r"transparent\s*=\s*true", "Transparent window"),
     ("window", "window_placement", r"WindowPlacement\.(Fullscreen|Maximized)", "WindowPlacement fullscreen/maximized"),
     ("window", "menubar", r"\bMenuBar\s*[({]|import\s+androidx\.compose\.ui\.window\.MenuBar", "Compose MenuBar (AWT menu)"),
-    ("window", "compose_dialog", r"import\s+androidx\.compose\.ui\.window\.DialogWindow", "DialogWindow (AWT OS window — in-composition Dialog is fine)"),
+    ("window", "compose_dialog", r"import\s+androidx\.compose\.ui\.window\.DialogWindow", "DialogWindow (AWT OS window: import dev.nucleusframework.application.DialogWindow instead; in-composition Dialog is fine)"),
     ("window", "apple_awt_props", r"apple\.awt\.|apple\.laf\.", "apple.awt/laf system properties (obsolete on Tao)"),
     ("window", "jewel_decorated", r"org\.jetbrains\.jewel\.window\.DecoratedWindow", "Jewel DecoratedWindow (JBR-based)"),
     # --- AWT / Swing direct usage ---
@@ -464,7 +464,7 @@ Use this checklist in 2.x → 3.0 mode. The full guide is https://nucleusframewo
 ### Code
 
 6. Delete `backend = NucleusBackend.…` and every `NucleusBackend` / `LocalNucleusBackend` reference `[nucleus_backend]` `[backend_arg]`.
-7. Replace `window.unsafe.awtWindow` / `awtDialog` `[awt_window_handle]` with the `nucleusWindow` API, or `unsafe.taoWindow` for native handles. Replace Compose Desktop's `Window` / `Dialog` / `Tray` `[compose_window]` `[compose_tray]` with `DecoratedWindow`, `HostedWindow` / `HostedDialog` and the `tray` module (`dev.nucleusframework:nucleus.tray`).
+7. Replace `window.unsafe.awtWindow` / `awtDialog` `[awt_window_handle]` with the `nucleusWindow` API, or `unsafe.taoWindow` for native handles. Replace Compose Desktop's `Window` / `DialogWindow` / `Tray` `[compose_window]` `[compose_tray]` with `dev.nucleusframework.application.Window` / `DialogWindow` (same parameters, platform title bar: an import change), `DecoratedWindow` / `DecoratedDialog` (Compose title bar), `HostedWindow` / `HostedDialog` and the `tray` module (`dev.nucleusframework:nucleus.tray`).
 7b. ComposeNativeTray users `[composenativetray_3x]`: replace `dev.nucleusframework:composenativetray:<x>` with `dev.nucleusframework:nucleus.tray:<nucleus version>`, and `composenativetray-app` with `nucleus.tray-app` (`TrayApp`). Imports: `dev.nucleusframework.composenativetray.tray.api.Tray` → `dev.nucleusframework.tray.Tray`; `…composenativetray.menu.api.*` (`Key`, `KeyShortcut`) → `dev.nucleusframework.tray.menu.*`; `…composenativetray.trayapp.*` (`TrayApp`, `rememberTrayAppState`) → `dev.nucleusframework.tray.app.*`. Menu labels are now literal (`&` / `_` are not mnemonics, a `-` label is an item): use `Divider()` for separators. Under GNOME a `TrayApp` popup opens on double click.
 8. `MaterialDecoratedWindow` / `MaterialDecoratedDialog` (M2 and M3) and `JewelDecoratedWindow` / `JewelDecoratedDialog` lost their receiver-less AWT overloads. Call them on a `NucleusApplicationScope`, for example `LocalNucleusApplicationScope.current`.
 9. Window API v2: change `androidx.compose.ui.window.v2` imports to `dev.nucleusframework.window.tao.v2` `[compose_window_v2]`. Nucleus has no overloads for the Compose types. Compose 1.13 renamed two providers `[window_v2_providers]`: `WindowPositionProvider.CenteredOnScreen` → `CenteredInScreenBounds`, `AlignedToScreen(…)` → `AlignedToScreenAvailableBounds(…)`.
@@ -637,6 +637,18 @@ fun main(args: Array<String>) = nucleusApplication(args) {
 
 macOS: do **not** add `-XstartOnFirstThread` manually — the Tao layer dispatches to the AppKit main thread itself, and the flag would deadlock the AWT classes Compose touches. The plugin injects it only where needed (Hot Reload tasks), and only when the module declares `nucleus.window-runtime`.
 
+### Window and DialogWindow (platform title bar)
+
+`dev.nucleusframework.application.Window` and `DialogWindow` are the Nucleus counterparts of Compose Desktop's AWT `androidx.compose.ui.window.Window` / `DialogWindow`: same parameters and defaults, so porting a call site is an import change. The platform draws the title bar and frame (AppKit on macOS, the Win32 caption with Snap Layouts on Windows, the WM / KWin / GTK title bar on Linux). Nucleus draws no chrome there: a `TitleBar` or `WindowScaffold` in the content is plain content with no window controls. `undecorated = true` is fully borderless. `nucleusWindow` is available in the content. `DialogWindow` has no `undecorated` / `transparent` / `alwaysOnTop`. A file importing both `androidx.compose.ui.window.*` and `dev.nucleusframework.application.*` must `import dev.nucleusframework.application.Window` explicitly, or the call is ambiguous. Choose `Window` for the native look or a straight port; choose `DecoratedWindow` (or the Material / Jewel variants) for a Compose-drawn title bar.
+
+```kotlin
+import dev.nucleusframework.application.Window
+
+fun main(args: Array<String>) = nucleusApplication(args) {
+    Window(onCloseRequest = ::exitApplication, title = "MyApp") { App() }
+}
+```
+
 ### DecoratedWindow parameters
 
 `onCloseRequest`, `state: WindowState = rememberWindowState()`, `visible`, `title`, `icon: Painter?`, `resizable`, `minimizable`, `maximizable` (both default `true`), `enabled` (Tao: applies at construction only), `focusable`, `alwaysOnTop`, `undecorated` (Tao only), `popupFor` (Linux subsurface overlay), `nativePopupLayers` (Compose Popups as real native panels), `nativeContextMenu`, `hiddenFromDock`, `minimumSize: DpSize?`, `onPreviewKeyEvent`, `onKeyEvent`, `content: @Composable NucleusDecoratedWindowScope.() -> Unit`.
@@ -650,6 +662,7 @@ Compose's `WindowState` keeps working, including `placement = WindowPlacement.Fu
 | Material 3 | `nucleus.window-material3` | `MaterialDecoratedWindow` + `MaterialTitleBar` + `rememberMaterialTitleBarStyle(MaterialTheme.colorScheme)` |
 | Material 2 | `nucleus.window-material2` | same names, `.window.material2` package |
 | Jewel (IntelliJ look) | `nucleus.window-jewel` | `JewelDecoratedWindow` + `JewelTitleBar` + `rememberJewelTitleBarStyle()`; needs jvmToolchain(25) + IntelliJ repos |
+| Platform look | just tao | `Window` from `dev.nucleusframework.application`, no `TitleBar`: the platform draws it |
 | None / custom | just tao | `DecoratedWindow` + `TitleBar {}` or `WindowScaffold` + `NucleusDecoratedWindowTheme(isDark, windowStyle, titleBarStyle)` |
 
 The Material/Jewel wrappers re-provide the theme INSIDE the window (each Tao window owns its own ComposeScene — CompositionLocals don't cross scenes). Hence: the app theme must **wrap the window call**, and window-scoped locals must be re-provided per window.
@@ -677,7 +690,7 @@ MaterialDecoratedWindow(…, titleBarStyle = style) {
 
 - **App code**: call `MaterialDecoratedWindow`/`DecoratedWindow` anywhere in the composition; get the scope with `val scope = LocalNucleusApplicationScope.current` then `scope.MaterialDecoratedWindow(...)`. The Material and Jewel windows and dialogs exist only as `NucleusApplicationScope` extensions (3.0 removed the receiver-less AWT overloads), so a call without that receiver does not compile.
 - **Library/navigation code**: use `HostedWindow(...)` / `HostedDialog(...)` — chrome-agnostic; the app themes them by overriding `LocalNucleusWindowHost` with its own `NucleusWindowHost` implementation (see flocon-example.md for a full one).
-- In-composition `androidx.compose.ui.window.Dialog(properties=…)` (the CMP dialog) needs NO change. Only real OS-level windows (`Window`, `DialogWindow`) must be migrated to `DecoratedWindow`/`DecoratedDialog`; Compose Desktop's AWT `Window` / `Dialog` are unsupported.
+- In-composition `androidx.compose.ui.window.Dialog(properties=…)` (the CMP dialog) needs NO change. Only real OS-level windows (`Window`, `DialogWindow`) must move: switch their import to `dev.nucleusframework.application.Window` / `DialogWindow` (same parameters, platform title bar), or migrate to `DecoratedWindow`/`DecoratedDialog` for a Compose title bar. Compose Desktop's AWT `Window` / `DialogWindow` are unsupported.
 - Wrap-content windows (`Dp.Unspecified` on an axis) measure their content once and keep that size. Give explicit sizes to windows whose content grows.
 - Re-provide window-scoped CompositionLocals (escape stacks, etc.) inside each new window's content.
 
@@ -706,7 +719,7 @@ Nucleus 3.0 runs every window on Tao, without AWT windows: anything needing an A
 
 | Detected usage | Verdict on Tao | Replacement |
 |---|---|---|
-| `androidx.compose.ui.window.application` / `Window` | replace | `nucleusApplication {}` + `DecoratedWindow` / `MaterialDecoratedWindow` / `JewelDecoratedWindow` |
+| `androidx.compose.ui.window.application` / `Window` | replace | `nucleusApplication {}` + `dev.nucleusframework.application.Window` (import change, platform title bar) or `DecoratedWindow` / `MaterialDecoratedWindow` / `JewelDecoratedWindow` (Compose title bar) |
 | `androidx.compose.ui.window.Tray`, `rememberTrayState` | **unsupported** (compiles, fails at runtime) | `dev.nucleusframework:nucleus.tray` (`Tray` in `dev.nucleusframework.tray`) |
 | `TrayState.sendNotification` / `rememberNotification` | unsupported | `nucleus.notification-common` (`NotificationManager`) |
 | `java.awt.Desktop.getDesktop().browse(uri)` | works on macOS/Windows; **deadlocks on Linux/Tao** (XAWT vs GLX loop) | `LocalUriHandler.current.openUri(url)` — Nucleus swaps in a Tao-safe handler (`xdg-open` on Linux) |
@@ -723,7 +736,7 @@ Nucleus 3.0 runs every window on Tao, without AWT windows: anything needing an A
 | `java.awt.Robot` | mostly works (uses CGEvent/XTest) | keep if needed; test per-OS |
 | `BufferedImage` / `ImageIO` / `java.awt.Font` (headless imaging) | works | keep (ensure `java.desktop` stays in `modules(...)`) |
 | `SwingUtilities.invokeLater` / `Dispatchers.Swing` / `kotlinx-coroutines-swing` | pointless on Tao | `Dispatchers.Main` is the native event loop; drop the `kotlinx-coroutines-swing` dependency |
-| `androidx.compose.ui.window.DialogWindow` (OS-level dialog window) | replace | scoped `DecoratedDialog` / `HostedDialog`; in-composition `Dialog(properties=…)` (CMP dialog) is **fine as-is** |
+| `androidx.compose.ui.window.DialogWindow` (OS-level dialog window) | replace | `dev.nucleusframework.application.DialogWindow` (import change, platform title bar), or scoped `DecoratedDialog` / `HostedDialog`; in-composition `Dialog(properties=…)` (CMP dialog) is **fine as-is** |
 | `MenuBar {}` under Window (AWT menu) | dead | `nucleus.menu-macos` for the macOS app menu; in-window Compose UI elsewhere |
 | `apple.awt.*` / `apple.laf.*` system properties | obsolete | delete — Tao owns app name, appearance, menu bar |
 | `java.awt.headless` manipulation | obsolete for UI | delete |

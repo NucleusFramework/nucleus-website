@@ -1,13 +1,14 @@
 ---
 title: Windows
-description: Open native desktop windows from Compose with nucleusApplication and DecoratedWindow, set their chrome, and route secondary windows through a host.
+description: Open native desktop windows from Compose with nucleusApplication, Window, and DecoratedWindow, set their chrome, and route secondary windows through a host.
 ---
 
 import { Callout } from 'fumadocs-ui/components/callout';
 import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
 
-`nucleusApplication` starts the Nucleus runtime and `DecoratedWindow` opens a native window with a
-Compose title bar slot. Both come with `nucleus-application`.
+`nucleusApplication` starts the Nucleus runtime. `DecoratedWindow` opens a native window with a
+Compose title bar slot, and `Window` opens one with the platform's own title bar. All three come
+with `nucleus-application`.
 
 ## Open a window
 
@@ -33,8 +34,61 @@ options (single instance, locale, Dock policy, exit behavior) live on
 
 <Callout type="warn" title="Changed in 3.0">
 Nucleus has a single window backend: `NucleusBackend`, `LocalNucleusBackend`, and `backend =` are
-gone. Compose Desktop's AWT `Window`, `Dialog`, and `Tray` are unsupported. See
+gone. Compose Desktop's AWT `Window`, `DialogWindow`, and `Tray` don't work: use the Nucleus
+`Window` and `DialogWindow` below, and the `tray` module. See
 [Migrate from 2.x](/docs/migrate/from-2.x).
+</Callout>
+
+## Choose a window kind
+
+Nucleus has two kinds of window. Both are native, AWT-free windows with the same window handle,
+lifecycle, and view models.
+
+| | `Window` / `DialogWindow` | `DecoratedWindow` / `DecoratedDialog` |
+| --- | --- | --- |
+| Title bar and frame | Drawn by the platform | Drawn in Compose, in a `TitleBar` slot |
+| Look | Native on each OS, follows system settings | Yours: custom chrome, toolkits, macOS glass, Mica |
+| Parameters | Compose Desktop's, with the same defaults | Extra options: `minimizable`, `popupFor`, `hiddenFromDock`, `clickThrough`, and more |
+
+`Window` is the Nucleus counterpart of Compose Desktop's `androidx.compose.ui.window.Window`, which
+needs AWT. It takes the same parameters with the same defaults, so moving a call site over is an
+import change:
+
+```kotlin
+import dev.nucleusframework.application.Window
+import dev.nucleusframework.application.nucleusApplication
+
+fun main() = nucleusApplication {
+    Window(
+        onCloseRequest = ::exitApplication,
+        state = rememberWindowState(size = DpSize(1024.dp, 720.dp)),
+        title = "MyApp",
+    ) {
+        Box(Modifier.fillMaxSize()) { /* app content */ }
+    }
+}
+```
+
+The platform draws the decorations:
+
+- **macOS**: the standard AppKit title bar, with the traffic lights, native drag, and double-click.
+- **Windows**: the Win32 caption and frame, with Snap Layouts, the Alt+Space menu, and the system
+  colours.
+- **Linux**: the window manager on X11, KWin's server-side decorations on Plasma, and GTK's own
+  title bar on GNOME Wayland.
+
+Nucleus draws no chrome in a `Window`. A `TitleBar` or `WindowScaffold` in its content is plain
+content: it shows no window controls and reserves no room for them. `undecorated = true` gives a
+fully borderless window. `nucleusWindow` works in the content as in any other window.
+
+Choose `Window` for a standard app or a port from Compose Desktop. Choose `DecoratedWindow` when you
+want your own title bar: a search field or tabs in the bar, a toolkit theme, or the materials of
+[`WindowScaffold`](/docs/windows/window-scaffold).
+
+<Callout title="Import it explicitly">
+The name is Compose's on purpose. A file that imports both `androidx.compose.ui.window.*` and
+`dev.nucleusframework.application.*` must add `import dev.nucleusframework.application.Window`, or
+the call is ambiguous.
 </Callout>
 
 ## Lay out the title bar
@@ -78,8 +132,8 @@ on `NucleusWindowHost.Window`. A custom `NucleusWindowHost` must add them.
 
 ## Open a window from composition
 
-`DecoratedWindow` and `DecoratedDialog` also exist without a receiver. Call them from a navigation
-destination or a row action:
+`Window`, `DialogWindow`, `DecoratedWindow`, and `DecoratedDialog` also exist without a receiver.
+Call them from a navigation destination or a row action:
 
 ```kotlin
 @Composable
@@ -241,6 +295,13 @@ A failure inside composition can't resume: close and recreate the window, or ret
 | `onPreviewKeyEvent` / `onKeyEvent` | `{ false }` | Return `true` to consume. |
 | `transparent` / `forceX11` | `false` | Creation-time only. |
 | `clickThrough` / `visibleOnAllWorkspaces` | `false` | Reactive. See [Overlay windows](/docs/windows/overlay-windows). |
+
+### Window parameters
+
+`Window` takes Compose Desktop's parameters with the same defaults: `onCloseRequest`, `state`,
+`visible`, `title` (`"Untitled"`), `icon`, `undecorated`, `transparent`, `resizable`, `enabled`,
+`focusable`, `alwaysOnTop`, `onPreviewKeyEvent`, and `onKeyEvent`. The
+[window API v2](/docs/windows/window-state) overload adds `minSize` and `maxSize`.
 
 ### Title bar modifiers
 

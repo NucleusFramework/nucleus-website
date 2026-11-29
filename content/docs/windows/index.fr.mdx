@@ -1,13 +1,14 @@
 ---
 title: Fenêtres
-description: Ouvrez des fenêtres de bureau natives depuis Compose avec nucleusApplication et DecoratedWindow, réglez leur chrome et ouvrez les fenêtres secondaires via un hôte.
+description: Ouvrez des fenêtres de bureau natives depuis Compose avec nucleusApplication, Window et DecoratedWindow, réglez leur chrome et ouvrez les fenêtres secondaires via un hôte.
 ---
 
 import { Callout } from 'fumadocs-ui/components/callout';
 import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
 
-`nucleusApplication` démarre le runtime Nucleus et `DecoratedWindow` ouvre une fenêtre native dotée
-d'un slot de barre de titre Compose. Les deux sont fournis avec `nucleus-application`.
+`nucleusApplication` démarre le runtime Nucleus. `DecoratedWindow` ouvre une fenêtre native dotée
+d'un slot de barre de titre Compose, et `Window` en ouvre une avec la barre de titre de la
+plateforme. Les trois sont fournis avec `nucleus-application`.
 
 ## Ouvrir une fenêtre
 
@@ -33,8 +34,64 @@ politique du Dock, comportement de sortie) se trouvent dans [Application](/docs/
 
 <Callout type="warn" title="Modifié en 3.0">
 Nucleus n'a plus qu'un seul backend de fenêtre : `NucleusBackend`, `LocalNucleusBackend` et
-`backend =` disparaissent. Les `Window`, `Dialog` et `Tray` AWT de Compose Desktop ne sont pas pris
-en charge. Voir [Migrer depuis 2.x](/docs/migrate/from-2.x).
+`backend =` disparaissent. Les `Window`, `DialogWindow` et `Tray` AWT de Compose Desktop ne
+fonctionnent pas : utilisez les `Window` et `DialogWindow` de Nucleus ci-dessous, et le module
+`tray`. Voir [Migrer depuis 2.x](/docs/migrate/from-2.x).
+</Callout>
+
+## Choisir un type de fenêtre
+
+Nucleus propose deux types de fenêtre. Les deux sont des fenêtres natives sans AWT, avec le même
+handle de fenêtre, le même cycle de vie et les mêmes view models.
+
+| | `Window` / `DialogWindow` | `DecoratedWindow` / `DecoratedDialog` |
+| --- | --- | --- |
+| Barre de titre et cadre | Dessinés par la plateforme | Dessinés en Compose, dans un slot `TitleBar` |
+| Apparence | Native sur chaque OS, suit les réglages du système | La vôtre : chrome personnalisé, toolkits, verre macOS, Mica |
+| Paramètres | Ceux de Compose Desktop, avec les mêmes valeurs par défaut | Options en plus : `minimizable`, `popupFor`, `hiddenFromDock`, `clickThrough`, etc. |
+
+`Window` est l'équivalent Nucleus du `androidx.compose.ui.window.Window` de Compose Desktop, qui
+exige AWT. Il prend les mêmes paramètres avec les mêmes valeurs par défaut : porter un appel se
+résume à changer l'import.
+
+```kotlin
+import dev.nucleusframework.application.Window
+import dev.nucleusframework.application.nucleusApplication
+
+fun main() = nucleusApplication {
+    Window(
+        onCloseRequest = ::exitApplication,
+        state = rememberWindowState(size = DpSize(1024.dp, 720.dp)),
+        title = "MyApp",
+    ) {
+        Box(Modifier.fillMaxSize()) { /* contenu de l'application */ }
+    }
+}
+```
+
+La plateforme dessine les décorations :
+
+- **macOS** : la barre de titre AppKit standard, avec les feux tricolores, le déplacement et le
+  double-clic natifs.
+- **Windows** : la barre de légende et le cadre Win32, avec Snap Layouts, le menu Alt+Espace et les
+  couleurs du système.
+- **Linux** : le gestionnaire de fenêtres sous X11, les décorations côté serveur de KWin sous
+  Plasma, et la barre de titre de GTK sous GNOME Wayland.
+
+Nucleus ne dessine aucun chrome dans une `Window`. Un `TitleBar` ou un `WindowScaffold` placé dans
+son contenu reste du contenu ordinaire : il n'affiche aucun contrôle de fenêtre et ne leur réserve
+aucune place. `undecorated = true` donne une fenêtre entièrement sans bordure. `nucleusWindow`
+fonctionne dans le contenu comme dans toute autre fenêtre.
+
+Choisissez `Window` pour une application classique ou un portage depuis Compose Desktop. Choisissez
+`DecoratedWindow` si vous voulez votre propre barre de titre : un champ de recherche ou des onglets
+dans la barre, le thème d'un toolkit ou les matériaux de
+[`WindowScaffold`](/docs/windows/window-scaffold).
+
+<Callout title="Importez-la explicitement">
+Le nom reprend celui de Compose à dessein. Un fichier qui importe à la fois
+`androidx.compose.ui.window.*` et `dev.nucleusframework.application.*` doit ajouter
+`import dev.nucleusframework.application.Window`, sinon l'appel est ambigu.
 </Callout>
 
 ## Disposer la barre de titre
@@ -81,8 +138,8 @@ les ajouter.
 
 ## Ouvrir une fenêtre depuis la composition
 
-`DecoratedWindow` et `DecoratedDialog` existent aussi sans receveur. Appelez-les depuis une
-destination de navigation ou l'action d'une ligne :
+`Window`, `DialogWindow`, `DecoratedWindow` et `DecoratedDialog` existent aussi sans receveur.
+Appelez-les depuis une destination de navigation ou l'action d'une ligne :
 
 ```kotlin
 @Composable
@@ -254,6 +311,13 @@ l'exception.
 | `onPreviewKeyEvent` / `onKeyEvent` | `{ false }` | Renvoyez `true` pour consommer. |
 | `transparent` / `forceX11` | `false` | À la création uniquement. |
 | `clickThrough` / `visibleOnAllWorkspaces` | `false` | Réactifs. Voir [Fenêtres overlay](/docs/windows/overlay-windows). |
+
+### Paramètres de Window
+
+`Window` prend les paramètres de Compose Desktop avec les mêmes valeurs par défaut :
+`onCloseRequest`, `state`, `visible`, `title` (`"Untitled"`), `icon`, `undecorated`, `transparent`,
+`resizable`, `enabled`, `focusable`, `alwaysOnTop`, `onPreviewKeyEvent` et `onKeyEvent`. La
+surcharge de l'[API de fenêtres v2](/docs/windows/window-state) ajoute `minSize` et `maxSize`.
 
 ### Modifiers de barre de titre
 

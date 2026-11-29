@@ -6,7 +6,7 @@ description: Move a JetBrains Compose Desktop app to Nucleus. Apply the plugin, 
 import { Callout } from 'fumadocs-ui/components/callout';
 
 Move a JetBrains Compose Desktop app to Nucleus: add the plugin, rename the application block,
-and replace the AWT windows with `DecoratedWindow`.
+and point the AWT windows at their Nucleus counterparts.
 
 <Callout type="info" title="Let an agent do it">
 An AI coding agent can run the whole migration. See [Migrate with an AI agent](/docs/migrate/ai-agent).
@@ -16,7 +16,8 @@ An AI coding agent can run the whole migration. See [Migrate with an AI agent](/
 
 - Compose Multiplatform 1.13 or later and JDK 17 or later.
 - The list of AWT and Swing APIs your UI uses (`Window`, `DialogWindow`, `Tray`, `SwingPanel`,
-  `JFileChooser`, `MenuBar`). Nucleus windows are not AWT windows, so each one needs a replacement.
+  `JFileChooser`, `MenuBar`). Nucleus windows are not AWT windows, so each one needs a Nucleus
+  counterpart.
 
 ## Add the plugin
 
@@ -63,33 +64,37 @@ dependencies {
 }
 ```
 
-Swap `application { }` for `nucleusApplication { }` and `Window` for `DecoratedWindow`. Keep
-command-line early exits above `nucleusApplication`.
+Swap `application { }` for `nucleusApplication { }`, and import `Window` from
+`dev.nucleusframework.application` instead of `androidx.compose.ui.window`. It takes the same
+parameters and the platform draws its title bar. Keep command-line early exits above
+`nucleusApplication`.
 
 ```diff
 -import androidx.compose.ui.window.Window
 -import androidx.compose.ui.window.application
-+import dev.nucleusframework.application.DecoratedWindow
++import dev.nucleusframework.application.Window
 +import dev.nucleusframework.application.nucleusApplication
-+import dev.nucleusframework.window.TitleBar
 
 -fun main() = application {
--    Window(onCloseRequest = ::exitApplication, title = "MyApp") {
 +fun main(args: Array<String>) = nucleusApplication(args) {
-+    DecoratedWindow(onCloseRequest = ::exitApplication, title = "MyApp") {
-+        TitleBar { Text(title) }
+     Window(onCloseRequest = ::exitApplication, title = "MyApp") {
          App()
      }
  }
 ```
+
+If a file still imports `androidx.compose.ui.window.*`, keep the explicit
+`import dev.nucleusframework.application.Window`, or the call is ambiguous. For a title bar drawn in
+Compose, use `DecoratedWindow` and a `TitleBar` instead. See
+[Choose a window kind](/docs/windows#choose-a-window-kind).
 
 Then replace each AWT API. Compose Desktop's `Window`, `DialogWindow` and `Tray` fail under
 `nucleusApplication`:
 
 | Compose Desktop (AWT) | Nucleus |
 | --- | --- |
-| `Window(…)` | [`DecoratedWindow(…)`](/docs/windows) |
-| `DialogWindow(…)` | [`DecoratedDialog(…)`](/docs/windows/dialogs-popups) |
+| `Window(…)` | [`Window(…)`](/docs/windows#choose-a-window-kind) from `dev.nucleusframework.application`, or `DecoratedWindow(…)` for a Compose title bar |
+| `DialogWindow(…)` | [`DialogWindow(…)`](/docs/windows/dialogs-popups#use-the-platforms-title-bar) from `dev.nucleusframework.application`, or `DecoratedDialog(…)` |
 | `Tray(…)` | `Tray(…)` from the [`tray` module](/docs/os/tray) (`dev.nucleusframework:nucleus.tray`) |
 | `MenuBar { }` | [`menu-macos`](/docs/os/menus/menu-bar) for the macOS app menu |
 | `SwingPanel`, AWT `Canvas` | [`NativeView`](/docs/native-content/native-views) |
@@ -129,7 +134,7 @@ what each feature adds over Compose Desktop.
 
 ## What's next
 
-- [Windows](/docs/windows): `nucleusApplication`, `DecoratedWindow` and the title bar.
+- [Windows](/docs/windows): `nucleusApplication`, `Window`, `DecoratedWindow` and the title bar.
 - [Configuration](/docs/start/configuration): the full `nucleus { }` DSL.
 - [Auto-update](/docs/packaging/auto-update): ship updates with YAML metadata.
 - [GraalVM](/docs/performance/graalvm): package a native image.

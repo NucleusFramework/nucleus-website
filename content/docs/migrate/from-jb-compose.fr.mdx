@@ -6,7 +6,7 @@ description: Portez une application JetBrains Compose Desktop vers Nucleus. Appl
 import { Callout } from 'fumadocs-ui/components/callout';
 
 Portez une application JetBrains Compose Desktop vers Nucleus : ajoutez le plugin, renommez le
-bloc d'application et remplacez les fenêtres AWT par `DecoratedWindow`.
+bloc d'application et faites pointer les fenêtres AWT vers leurs équivalents Nucleus.
 
 <Callout type="info" title="Confier la migration à un agent">
 Un agent IA peut mener toute la migration. Voir [Migrer avec un agent IA](/docs/migrate/ai-agent).
@@ -17,7 +17,7 @@ Un agent IA peut mener toute la migration. Voir [Migrer avec un agent IA](/docs/
 - Compose Multiplatform 1.13 ou plus récent et JDK 17 ou plus récent.
 - La liste des API AWT et Swing qu'utilise votre interface (`Window`, `DialogWindow`, `Tray`,
   `SwingPanel`, `JFileChooser`, `MenuBar`). Les fenêtres Nucleus ne sont pas des fenêtres AWT :
-  chacune demande un remplacement.
+  chacune demande son équivalent Nucleus.
 
 ## Ajouter le plugin
 
@@ -65,33 +65,37 @@ dependencies {
 }
 ```
 
-Remplacez `application { }` par `nucleusApplication { }` et `Window` par `DecoratedWindow`.
-Gardez les sorties anticipées en ligne de commande au-dessus de `nucleusApplication`.
+Remplacez `application { }` par `nucleusApplication { }`, et importez `Window` depuis
+`dev.nucleusframework.application` au lieu de `androidx.compose.ui.window`. Il prend les mêmes
+paramètres et la plateforme dessine sa barre de titre. Gardez les sorties anticipées en ligne de
+commande au-dessus de `nucleusApplication`.
 
 ```diff
 -import androidx.compose.ui.window.Window
 -import androidx.compose.ui.window.application
-+import dev.nucleusframework.application.DecoratedWindow
++import dev.nucleusframework.application.Window
 +import dev.nucleusframework.application.nucleusApplication
-+import dev.nucleusframework.window.TitleBar
 
 -fun main() = application {
--    Window(onCloseRequest = ::exitApplication, title = "MyApp") {
 +fun main(args: Array<String>) = nucleusApplication(args) {
-+    DecoratedWindow(onCloseRequest = ::exitApplication, title = "MyApp") {
-+        TitleBar { Text(title) }
+     Window(onCloseRequest = ::exitApplication, title = "MyApp") {
          App()
      }
  }
 ```
+
+Si un fichier importe encore `androidx.compose.ui.window.*`, gardez l'import explicite
+`import dev.nucleusframework.application.Window`, sinon l'appel est ambigu. Pour une barre de titre
+dessinée en Compose, utilisez plutôt `DecoratedWindow` et un `TitleBar`. Voir
+[Choisir un type de fenêtre](/docs/windows#choisir-un-type-de-fenêtre).
 
 Remplacez ensuite chaque API AWT. `Window`, `DialogWindow` et `Tray` de Compose Desktop échouent
 sous `nucleusApplication` :
 
 | Compose Desktop (AWT) | Nucleus |
 | --- | --- |
-| `Window(…)` | [`DecoratedWindow(…)`](/docs/windows) |
-| `DialogWindow(…)` | [`DecoratedDialog(…)`](/docs/windows/dialogs-popups) |
+| `Window(…)` | [`Window(…)`](/docs/windows#choisir-un-type-de-fenêtre) de `dev.nucleusframework.application`, ou `DecoratedWindow(…)` pour une barre de titre Compose |
+| `DialogWindow(…)` | [`DialogWindow(…)`](/docs/windows/dialogs-popups#utiliser-la-barre-de-titre-de-la-plateforme) de `dev.nucleusframework.application`, ou `DecoratedDialog(…)` |
 | `Tray(…)` | `Tray(…)` du [module `tray`](/docs/os/tray) (`dev.nucleusframework:nucleus.tray`) |
 | `MenuBar { }` | [`menu-macos`](/docs/os/menus/menu-bar) pour le menu d'application macOS |
 | `SwingPanel`, `Canvas` AWT | [`NativeView`](/docs/native-content/native-views) |
@@ -131,7 +135,7 @@ que chaque fonctionnalité apporte par rapport à Compose Desktop.
 
 ## Et ensuite
 
-- [Fenêtres](/docs/windows) : `nucleusApplication`, `DecoratedWindow` et la barre de titre.
+- [Fenêtres](/docs/windows) : `nucleusApplication`, `Window`, `DecoratedWindow` et la barre de titre.
 - [Configuration](/docs/start/configuration) : le DSL `nucleus { }` complet.
 - [Mise à jour automatique](/docs/packaging/auto-update) : livrez des mises à jour avec des métadonnées YAML.
 - [GraalVM](/docs/performance/graalvm) : empaquetez une image native.
