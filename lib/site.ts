@@ -2,9 +2,9 @@ import { NUCLEUS_LABEL } from './nucleus-version';
 
 export const SITE = {
   name: 'Nucleus',
-  title: 'Nucleus — Compose Desktop, production-ready',
+  title: 'Nucleus · Compose Desktop, production-ready',
   description:
-    `${NUCLEUS_LABEL} — The production desktop layer for Kotlin teams on Compose Multiplatform: native chrome, OS APIs, packaging, and stores — without leaving Kotlin.`,
+    `${NUCLEUS_LABEL}: the production desktop layer for Kotlin teams on Compose Multiplatform. Native chrome, OS APIs, packaging and stores, without leaving Kotlin.`,
   url: process.env.NEXT_PUBLIC_SITE_URL ?? 'https://nucleusframework.dev',
   ogImage: '/og.png',
   /** Product repository (landing / nav GitHub link). */

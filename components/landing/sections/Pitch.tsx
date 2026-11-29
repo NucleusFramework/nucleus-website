@@ -1,6 +1,4 @@
 import * as React from 'react';
-import { ComponentShelf } from './ComponentShelf';
-import { KmpPlatformRow } from './KmpPlatformRow';
 import { OneLanguageBar } from './OneLanguageBar';
 import { type Lang, pitchT, pick } from '@/lib/landing-i18n';
 
@@ -18,11 +16,8 @@ export function Pitch({ lang }: PitchProps) {
           <p className="pitch-sub">{pick(pitchT.sub, lang)}</p>
         </div>
 
-        <KmpPlatformRow lang={lang}/>
-
         <OneLanguageBar lang={lang}/>
 
-        <ComponentShelf lang={lang}/>
       </div>
     </section>
   );

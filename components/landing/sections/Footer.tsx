@@ -20,21 +20,21 @@ export function Footer({ lang }: FooterProps) {
           <p className="footer-tagline">{pick(footerT.tagline, lang)}</p>
         </div>
         <div className="footer-col">
-          <h4>{pick(footerT.docs, lang)}</h4>
+          <h3>{pick(footerT.docs, lang)}</h3>
           <Link href={`${docsBase}/start/install`}>{pick(footerT.gettingStarted, lang)}</Link>
           <Link href={`${docsBase}/performance`}>{pick(footerT.runtimeApis, lang)}</Link>
           <Link href={`${docsBase}/packaging`}>{pick(footerT.packaging, lang)}</Link>
           <Link href={`${docsBase}/packaging/ci-cd`}>{pick(footerT.cicd, lang)}</Link>
         </div>
         <div className="footer-col">
-          <h4>{pick(footerT.platform, lang)}</h4>
+          <h3>{pick(footerT.platform, lang)}</h3>
           <Link href={`${docsBase}/packaging/macos`}>macOS</Link>
           <Link href={`${docsBase}/packaging/windows`}>Windows</Link>
           <Link href={`${docsBase}/packaging/linux`}>Linux</Link>
           <Link href={`${docsBase}/performance/graalvm`}>GraalVM</Link>
         </div>
         <div className="footer-col">
-          <h4>{pick(footerT.community, lang)}</h4>
+          <h3>{pick(footerT.community, lang)}</h3>
           <a href={SITE.github} target="_blank" rel="noreferrer">{pick(footerT.github, lang)}</a>
           <a href={SITE.websiteGithub} target="_blank" rel="noreferrer">{pick(footerT.websiteSource, lang)}</a>
           <a href={`${SITE.github}/releases`} target="_blank" rel="noreferrer">{pick(footerT.releases, lang)}</a>
@@ -42,7 +42,9 @@ export function Footer({ lang }: FooterProps) {
           <a href={SITE.slack} target="_blank" rel="noreferrer">{pick(footerT.slack, lang)}</a>
         </div>
         <div className="footer-col">
-          <h4>{pick(footerT.legal, lang)}</h4>
+          <h3>{pick(footerT.legal, lang)}</h3>
+          <Link href={`/${lang}/legal`}>{pick(footerT.legalNotice, lang)}</Link>
+          <Link href={`/${lang}/privacy`}>{pick(footerT.privacy, lang)}</Link>
           <a href={`${SITE.github}/blob/main/LICENSE`} target="_blank" rel="noreferrer">{pick(footerT.license, lang)}</a>
           <a href={`${SITE.github}/security`} target="_blank" rel="noreferrer">{pick(footerT.security, lang)}</a>
         </div>

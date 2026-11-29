@@ -42,31 +42,10 @@ interface RuntimeModeCardProps {
   cliMod: string;
 }
 
-function RuntimeStat({ label, value, fmt, unit, active }: Stat & { active: boolean }) {
-  const [v, setV] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setV(value);
-      return;
-    }
-    let frame = 0;
-    const start = performance.now();
-    const dur = 1400;
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / dur);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setV(value * eased);
-      if (t < 1) frame = requestAnimationFrame(tick);
-      else setV(value);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [active, value]);
-
+function RuntimeStat({ label, value, fmt, unit }: Stat & { active: boolean }) {
   return (
     <div className="rmode-stat">
-      <div className="rmode-stat-v">{fmt(v)}<span className="rmode-stat-u">{unit}</span></div>
+      <div className="rmode-stat-v">{fmt(value)}<span className="rmode-stat-u">{unit}</span></div>
       <div className="rmode-stat-k">{label}</div>
     </div>
   );

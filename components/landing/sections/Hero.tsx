@@ -17,8 +17,6 @@ export function Hero({ accent, atomSpeed = 1, lang, stars = null }: HeroProps) {
   const migrateHref = `${base}/docs/migrate/from-jb-compose`;
   return (
     <section className="hero">
-      <div className="hero-bg-aurora" aria-hidden="true" />
-      <div className="hero-grid-overlay" aria-hidden="true" />
 
       <div className="hero-inner">
         <div className="hero-copy">

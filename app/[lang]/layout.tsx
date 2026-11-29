@@ -8,7 +8,7 @@ import { i18n } from '@/lib/i18n';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
-  title: { default: SITE.title, template: `%s — ${SITE.name}` },
+  title: { default: SITE.title, template: `%s · ${SITE.name}` },
   description: SITE.description,
   keywords: [...SITE.keywords],
   authors: [{ name: SITE.author }],

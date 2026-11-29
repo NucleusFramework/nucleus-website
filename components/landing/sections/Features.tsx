@@ -2,7 +2,6 @@ import * as React from 'react';
 import Link from 'next/link';
 import { SectionHeading } from '@/components/landing/SectionHeading';
 import { NUCLEUS_LINE } from '@/lib/nucleus-version';
-import { TaoBackendStrip } from './TaoBackendStrip';
 import { type Bi, type Lang, featuresT, pick } from '@/lib/landing-i18n';
 
 interface FeatureItem {
@@ -14,13 +13,22 @@ interface FeatureItem {
   new?: boolean;
 }
 
-/** Lead with the 2.5 headlines, then the broader OS surface. */
+/** Every card links to its docs page; only FEATURED are shown, the rest live in the module list. */
 const ITEMS: FeatureItem[] = [
+  {
+    name: { en: 'Screen readers', fr: 'Lecteurs d\'écran' },
+    desc: {
+      en: 'Compose semantics reach VoiceOver, Narrator and Orca through NSAccessibility, UI Automation and AT-SPI.',
+      fr: 'La sémantique Compose atteint VoiceOver, Narrator et Orca via NSAccessibility, UI Automation et AT-SPI.',
+    },
+    icon: 'native',
+    href: '/docs/input/accessibility',
+  },
   {
     name: { en: 'Spell check', fr: 'Correction orthographique' },
     desc: {
-      en: 'The OS spell engine in Compose text fields — Hunspell, NSSpellChecker, Windows Spell Checking. Suggestions in the context menu.',
-      fr: 'Le moteur de correction de l\'OS dans les champs Compose — Hunspell, NSSpellChecker, Windows Spell Checking. Suggestions dans le menu contextuel.',
+      en: 'The OS spell engine in Compose text fields: Hunspell, NSSpellChecker, Windows Spell Checking. Suggestions in the context menu.',
+      fr: 'Le moteur de correction de l\'OS dans les champs Compose : Hunspell, NSSpellChecker, Windows Spell Checking. Suggestions dans le menu contextuel.',
     },
     icon: 'spellcheck',
     href: '/docs/os/spell-check',
@@ -29,8 +37,8 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'Native context menus', fr: 'Menus contextuels natifs' },
     desc: {
-      en: 'One flag swaps the Compose menu for the platform one — NSMenu, Fluent, Adwaita, Breeze, with shortcut labels.',
-      fr: 'Un drapeau remplace le menu Compose par celui de la plateforme — NSMenu, Fluent, Adwaita, Breeze, avec libellés de raccourcis.',
+      en: 'One flag swaps the Compose menu for the platform one: NSMenu, Fluent, Adwaita, Breeze, with shortcut labels.',
+      fr: 'Un drapeau remplace le menu Compose par celui de la plateforme : NSMenu, Fluent, Adwaita, Breeze, avec libellés de raccourcis.',
     },
     icon: 'menu',
     href: '/docs/os/menus/context-menu',
@@ -39,8 +47,8 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'Overlay windows', fr: 'Fenêtres overlay' },
     desc: {
-      en: 'Watermarks and desktop widgets — click-through, always-on-bottom, visible on every workspace.',
-      fr: 'Watermarks et widgets de bureau — traversants, toujours en arrière-plan, visibles sur tous les bureaux.',
+      en: 'Watermarks and desktop widgets: click-through, always-on-bottom, visible on every workspace.',
+      fr: 'Watermarks et widgets de bureau : traversants, toujours en arrière-plan, visibles sur tous les bureaux.',
     },
     icon: 'window',
     href: '/docs/windows/overlay-windows',
@@ -49,8 +57,8 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'NativeView', fr: 'NativeView' },
     desc: {
-      en: 'Embed NSView, HWND, or GtkWidget inside Compose — now with Compose blended over it in the same scene.',
-      fr: 'Intégrez un NSView, un HWND ou un GtkWidget dans Compose — désormais avec Compose fondu par-dessus dans la même scène.',
+      en: 'Embed NSView, HWND, or GtkWidget inside Compose, now with Compose blended over it in the same scene.',
+      fr: 'Intégrez un NSView, un HWND ou un GtkWidget dans Compose, désormais avec Compose fondu par-dessus dans la même scène.',
     },
     icon: 'native',
     href: '/docs/native-content/native-views',
@@ -58,8 +66,8 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'GPU render context', fr: 'Contexte de rendu GPU' },
     desc: {
-      en: 'In-process GPU on the scene device — Skia DirectContext, Metal / ANGLE / EGL. No second GPU, no copy.',
-      fr: 'GPU in-process sur le device de la scène — DirectContext Skia, Metal / ANGLE / EGL. Pas de second GPU, pas de copie.',
+      en: 'In-process GPU on the scene device: Skia DirectContext, Metal / ANGLE / EGL. No second GPU, no copy.',
+      fr: 'GPU in-process sur le device de la scène : DirectContext Skia, Metal / ANGLE / EGL. Pas de second GPU, pas de copie.',
     },
     icon: 'texture',
     href: '/docs/native-content/gpu-render-context',
@@ -67,8 +75,8 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'TextureView', fr: 'TextureView' },
     desc: {
-      en: 'External GPU textures in the Compose scene — D3D11, Metal, DMA-BUF. Real z-order, no CPU copy.',
-      fr: 'Textures GPU externes dans la scène Compose — D3D11, Metal, DMA-BUF. Vrai ordre z, sans copie CPU.',
+      en: 'External GPU textures in the Compose scene: D3D11, Metal, DMA-BUF. Real z-order, no CPU copy.',
+      fr: 'Textures GPU externes dans la scène Compose : D3D11, Metal, DMA-BUF. Vrai ordre z, sans copie CPU.',
     },
     icon: 'texture',
     href: '/docs/native-content/texture-view',
@@ -76,8 +84,8 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'AwakeMode', fr: 'AwakeMode' },
     desc: {
-      en: 'Keep the system awake for long jobs without forcing the screen on — one handle per feature, no stepping on each other.',
-      fr: 'Gardez le système éveillé pour les jobs longs sans forcer l\'écran — un handle par fonctionnalité, sans interférence.',
+      en: 'Keep the system awake for long jobs without forcing the screen on: one handle per feature, no stepping on each other.',
+      fr: 'Gardez le système éveillé pour les jobs longs sans forcer l\'écran : un handle par fonctionnalité, sans interférence.',
     },
     icon: 'update',
     href: '/docs/lifecycle/energy-manager',
@@ -85,8 +93,8 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'Differential updates', fr: 'Mises à jour différentielles' },
     desc: {
-      en: 'Download only the blocks that changed — electron-builder block maps, HTTP ranges, silent fallback to full.',
-      fr: 'Ne téléchargez que les blocs modifiés — block maps electron-builder, requêtes HTTP range, repli silencieux sur le téléchargement complet.',
+      en: 'Download only the blocks that changed: electron-builder block maps, HTTP ranges, silent fallback to full.',
+      fr: 'Ne téléchargez que les blocs modifiés : block maps electron-builder, requêtes HTTP range, repli silencieux sur le téléchargement complet.',
     },
     icon: 'update',
     href: '/docs/packaging/auto-update',
@@ -94,17 +102,17 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'Task Scheduler', fr: 'Task Scheduler' },
     desc: {
-      en: 'WorkManager for desktop — periodic, cron, and on-boot tasks the OS runs even when the app is closed. launchd, Task Scheduler, systemd.',
-      fr: 'Le WorkManager du desktop — tâches périodiques, cron et au boot que l\'OS lance même app fermée. launchd, Task Scheduler, systemd.',
+      en: 'WorkManager for desktop: periodic, cron, and on-boot tasks the OS runs even when the app is closed. launchd, Task Scheduler, systemd.',
+      fr: 'Le WorkManager du desktop : tâches périodiques, cron et au boot que l\'OS lance même app fermée. launchd, Task Scheduler, systemd.',
     },
     icon: 'scheduler',
     href: '/docs/lifecycle/background/scheduler',
   },
   {
-    name: { en: 'Decorated Window', fr: 'Fenêtre décorée' },
+    name: { en: 'Windows', fr: 'Fenêtres' },
     desc: {
-      en: 'Custom title bar, native controls, theme-aware. No AWT window underneath.',
-      fr: 'Barre de titre personnalisée, contrôles natifs, adaptée au thème. Aucune fenêtre AWT dessous.',
+      en: 'Window with the OS title bar, or DecoratedWindow with one drawn in Compose. No AWT window underneath.',
+      fr: 'Window avec la barre de titre de l\'OS, ou DecoratedWindow avec une barre dessinée en Compose. Aucune fenêtre AWT dessous.',
     },
     icon: 'window',
     href: '/docs/windows',
@@ -121,8 +129,8 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'Native Notifications', fr: 'Notifications natives' },
     desc: {
-      en: 'macOS, Win Toast, freedesktop — one Kotlin API, plus per-platform DSL options.',
-      fr: 'macOS, Toast Windows, freedesktop — une seule API Kotlin, plus options DSL par plateforme.',
+      en: 'macOS, Win Toast, freedesktop: one Kotlin API, plus per-platform DSL options.',
+      fr: 'macOS, Toast Windows, freedesktop : une seule API Kotlin, plus options DSL par plateforme.',
     },
     icon: 'bell',
     href: '/docs/os/notifications',
@@ -130,8 +138,8 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'System Tray', fr: 'Zone de notification' },
     desc: {
-      en: 'Status icons with menus, badges, click handlers — across all three OSes.',
-      fr: 'Icônes de statut avec menus, badges et clics — sur les trois systèmes.',
+      en: 'Status icons with menus, badges, click handlers, on all three OSes.',
+      fr: 'Icônes de statut avec menus, badges et clics, sur les trois systèmes.',
     },
     icon: 'tray',
     href: '/docs/os/tray',
@@ -148,8 +156,8 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'Dark Mode Detector', fr: 'Détecteur de mode sombre' },
     desc: {
-      en: 'Reactive OS theme — bridges Compose isSystemInDarkTheme under nucleusApplication.',
-      fr: 'Thème système réactif — relie isSystemInDarkTheme de Compose sous nucleusApplication.',
+      en: 'Reactive OS theme: bridges Compose isSystemInDarkTheme under nucleusApplication.',
+      fr: 'Thème système réactif : relie isSystemInDarkTheme de Compose sous nucleusApplication.',
     },
     icon: 'theme',
     href: '/docs/os/theme/dark-mode',
@@ -157,8 +165,8 @@ const ITEMS: FeatureItem[] = [
   {
     name: { en: 'Global Hotkey', fr: 'Raccourci global' },
     desc: {
-      en: 'OS-level shortcuts, multi-modifier, work app-wide — stable portal ids on Wayland.',
-      fr: 'Raccourcis au niveau OS, multi-modificateurs, valables dans toute l\'app — ids portail stables sous Wayland.',
+      en: 'OS-level shortcuts, multi-modifier, work app-wide, with stable portal ids on Wayland.',
+      fr: 'Raccourcis au niveau OS, multi-modificateurs, valables dans toute l\'app, avec des ids portail stables sous Wayland.',
     },
     icon: 'key',
     href: '/docs/os/global-hotkey',
@@ -225,6 +233,19 @@ function FeatIcon({ name }: { name: string }) {
   }
 }
 
+/** Eight cards, by what a desktop app reaches for first. */
+const FEATURED = [
+  '/docs/windows',
+  '/docs/os/notifications',
+  '/docs/os/tray',
+  '/docs/packaging/auto-update',
+  '/docs/os/global-hotkey',
+  '/docs/native-content/native-views',
+  '/docs/lifecycle/background/scheduler',
+  '/docs/input/accessibility',
+];
+const SHOWN = FEATURED.map((href) => ITEMS.find((f) => f.href === href)!);
+
 interface FeaturesProps {
   lang: Lang;
 }
@@ -240,7 +261,7 @@ export function Features({ lang }: FeaturesProps) {
           subtitle={pick(featuresT.subtitle, lang)}
         />
         <div className="feat-grid">
-          {ITEMS.map((f) => (
+          {SHOWN.map((f) => (
             <Link
               key={f.href}
               href={`${base}${f.href}`}
@@ -259,7 +280,7 @@ export function Features({ lang }: FeaturesProps) {
         </div>
 
         <div className="feat-cta">
-          <Link href={`${base}/docs/changelog`} className="btn btn-ghost">
+          <Link href={`${base}/docs/concepts/modules`} className="btn btn-ghost">
             {pick(featuresT.cta, lang)}
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
               <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
@@ -267,7 +288,6 @@ export function Features({ lang }: FeaturesProps) {
           </Link>
         </div>
 
-        <TaoBackendStrip lang={lang} />
       </div>
     </section>
   );
