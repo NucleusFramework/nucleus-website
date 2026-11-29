@@ -40,8 +40,9 @@ Nucleus 3.0 breaks source and binary compatibility with 2.x. Read the
 [migration guide](/docs/migrate/from-2.x) before you upgrade.
 
 - **One window backend.** The AWT, JBR, and JNI backends and the `backend =` argument are gone.
-- **No Compose Desktop windows.** Open windows with `DecoratedWindow` or `HostedWindow` instead of
-  `Window`, `Dialog`, and `Tray`.
+- **No AWT windows.** Compose Desktop's AWT `Window`, `DialogWindow`, and `Tray` don't work. Import
+  [`Window` and `DialogWindow`](/docs/windows#choose-a-window-kind) from
+  `dev.nucleusframework.application`, or use `DecoratedWindow` or `HostedWindow`.
 - **Callbacks on the UI thread**, and macOS Cmd+Q goes through each window's `onCloseRequest`.
 - **Window state API v2** without AWT, in `dev.nucleusframework.window.tao.v2`.
 - **Satellites, docking, and tabs**, as an experimental [tool window](/docs/tool-windows) API.
@@ -202,11 +203,14 @@ fun main(args: Array<String>) = nucleusApplication(args) {
 }
 ```
 
-`DecoratedWindow` opens a Compose window with a native title bar. Pass the process `args` so deep
-links and file associations reach the app.
+`DecoratedWindow` opens a native window with a title bar drawn in Compose. For the platform's own
+title bar, use `Window` from `dev.nucleusframework.application` instead. See
+[Choose a window kind](/docs/windows#choose-a-window-kind). Pass the process `args` so deep links
+and file associations reach the app.
 
-`nucleusApplication` has no `backend` parameter, and Compose Desktop's `Window`, `Dialog`, and
-`Tray` do not work inside it. See [Migrate from Nucleus 2.x](/docs/migrate/from-2.x).
+`nucleusApplication` has no `backend` parameter, and Compose Desktop's AWT `Window`,
+`DialogWindow`, and `Tray` do not work inside it. Import `Window` and `DialogWindow` from
+`dev.nucleusframework.application` instead. See [Migrate from Nucleus 2.x](/docs/migrate/from-2.x).
 
 ## Run the app
 
@@ -229,7 +233,7 @@ The installer lands in `build/compose/binaries/main/<format>/`. See
 
 ## What's next
 
-- [Windows](/docs/windows): `DecoratedWindow`, title bars, and dialogs.
+- [Windows](/docs/windows): `Window`, `DecoratedWindow`, title bars, and dialogs.
 - [Configuration](/docs/start/configuration): the `nucleus { }` DSL.
 - [Architecture](/docs/concepts/architecture): what runs under your `main` function.
 
@@ -347,7 +351,7 @@ Every breaking or behavior change in 3.0, with the step on this page and the fea
 | `WindowPositionProvider.CenteredOnScreen` and `AlignedToScreen` are renamed, as in Compose 1.13. | Use `CenteredInScreenBounds` and `AlignedToScreenAvailableBounds`. [Step](#switch-window-state-to-the-nucleus-v2-package) | [Window state](/docs/windows/window-state) |
 | `decorated-window-awt`, `-jbr`, `-jni` deleted. `NucleusBackend`, `LocalNucleusBackend`, `nucleusApplication(backend = …)` and `NucleusApplicationScope.backend` removed. | Drop the dependency and the `backend` argument. [Step](#remove-the-backend-selection) | [Windows](/docs/windows) |
 | `NucleusWindowUnsafe.awtWindow` / `awtDialog` removed. Receiver-less AWT overloads of `MaterialDecoratedWindow`, `MaterialDecoratedDialog`, `JewelDecoratedWindow`, `JewelDecoratedDialog` removed. | Use `unsafe.taoWindow` and the `NucleusApplicationScope` receivers. [Step](#remove-the-backend-selection) | [Toolkits](/docs/toolkits) |
-| Compose Desktop's AWT `Window`, `DialogWindow` and `Tray` are unsupported. `SwingPanel` and AWT `Canvas` embedding fail at runtime. | Use `DecoratedWindow`, `DecoratedDialog`, `HostedWindow` / `HostedDialog`, the Nucleus `tray` module, and `NativeView`. [Step](#replace-compose-desktop-windows-dialogs-and-tray) | [Dialogs and popups](/docs/windows/dialogs-popups) |
+| Compose Desktop's AWT `Window`, `DialogWindow` and `Tray` are unsupported. `SwingPanel` and AWT `Canvas` embedding fail at runtime. | Import `Window` and `DialogWindow` from `dev.nucleusframework.application`, or use `DecoratedWindow`, `DecoratedDialog`, `HostedWindow` / `HostedDialog`. Use the Nucleus `tray` module and `NativeView`. [Step](#replace-compose-desktop-windows-dialogs-and-tray) | [Dialogs and popups](/docs/windows/dialogs-popups) |
 | Compose's `androidx.compose.ui.window.v2` types are not accepted. | Import `dev.nucleusframework.window.tao.v2` instead. [Step](#switch-window-state-to-the-nucleus-v2-package) | [Window state](/docs/windows/window-state) |
 | `NucleusWindowHost.Window` takes two new parameters, `minimizable` and `maximizable`. | Add them to your themed host. [Step](#update-custom-window-hosts) | [Toolkits](/docs/toolkits) |
 | Pre-release tool window APIs renamed: `SatelliteDragKind` is `WorkspaceDragKind`, `TabDropGhost.title` is `TabDropGhost.tab`. The family requires an opt-in. | Rename, then opt in to `ExperimentalNucleusApi`. [Step](#opt-in-to-the-tool-window-apis) | [Tool windows](/docs/tool-windows) |
@@ -479,15 +483,20 @@ fail under `nucleusApplication`. Swap each for its Nucleus counterpart:
 
 | Compose Desktop (AWT) | Nucleus 3.0 |
 | --- | --- |
-| `Window(…)` | `DecoratedWindow(…)`, or `HostedWindow(…)` in library code |
-| `DialogWindow(…)` | `DecoratedDialog(…)`, or `HostedDialog(…)` in library code |
+| `Window(…)` | `Window(…)` from `dev.nucleusframework.application`, `DecoratedWindow(…)` for a Compose title bar, or `HostedWindow(…)` in library code |
+| `DialogWindow(…)` | `DialogWindow(…)` from `dev.nucleusframework.application`, `DecoratedDialog(…)`, or `HostedDialog(…)` in library code |
 | `Tray(…)` from `androidx.compose.ui.window` | `Tray(…)` from the [Nucleus `tray` module](/docs/os/tray) |
 | `SwingPanel`, AWT `Canvas` | [`NativeView`](/docs/native-content/native-views) |
 | `JFileChooser`, `java.awt.FileDialog` | [FileKit](/docs/os/file-dialogs) |
 | `window.window` (`ComposeWindow`) | `nucleusWindow` and `LocalNucleusWindow` |
 
-`DecoratedWindow` and `DecoratedDialog` take the same `onCloseRequest` and `title` arguments.
-`HostedWindow` and `HostedDialog` wear the toolkit the app provides, so a library does not pick a
+The Nucleus `Window` and `DialogWindow` take Compose's parameters, so the import is the only change.
+The platform draws their title bar. If a file also imports `androidx.compose.ui.window.*`, import
+`dev.nucleusframework.application.Window` explicitly, or the call is ambiguous. See
+[Choose a window kind](/docs/windows#choose-a-window-kind).
+
+`DecoratedWindow` and `DecoratedDialog` take the same `onCloseRequest` and `title` arguments, and
+draw the title bar in Compose. `HostedWindow` and `HostedDialog` wear the toolkit the app provides, so a library does not pick a
 look.
 
 For the tray, add `dev.nucleusframework:nucleus.tray:<version>` and import
@@ -772,7 +781,7 @@ Run the app, then exercise each integration that used to depend on AWT:
 
 ## What's next
 
-- [Windows](/docs/windows): `nucleusApplication` and `DecoratedWindow` in 3.0.
+- [Windows](/docs/windows): `nucleusApplication`, `Window` and `DecoratedWindow` in 3.0.
 - [System tray](/docs/os/tray): the `tray` and `tray-app` modules.
 - [Window state](/docs/windows/window-state): the AWT-free window API v2.
 - [Tool windows](/docs/tool-windows): satellites, docking and tabs.
@@ -787,7 +796,7 @@ URL: https://nucleusframework.dev/en/docs/migrate/from-jb-compose
 Move a JetBrains Compose Desktop app to Nucleus. Apply the plugin, rename the DSL block, and replace the AWT windows, dialogs, and tray with their Nucleus equivalents.
 
 Move a JetBrains Compose Desktop app to Nucleus: add the plugin, rename the application block,
-and replace the AWT windows with `DecoratedWindow`.
+and point the AWT windows at their Nucleus counterparts.
 
 An AI coding agent can run the whole migration. See [Migrate with an AI agent](/docs/migrate/ai-agent).
 
@@ -795,7 +804,8 @@ An AI coding agent can run the whole migration. See [Migrate with an AI agent](/
 
 - Compose Multiplatform 1.13 or later and JDK 17 or later.
 - The list of AWT and Swing APIs your UI uses (`Window`, `DialogWindow`, `Tray`, `SwingPanel`,
-  `JFileChooser`, `MenuBar`). Nucleus windows are not AWT windows, so each one needs a replacement.
+  `JFileChooser`, `MenuBar`). Nucleus windows are not AWT windows, so each one needs a Nucleus
+  counterpart.
 
 ## Add the plugin
 
@@ -842,33 +852,37 @@ dependencies {
 }
 ```
 
-Swap `application { }` for `nucleusApplication { }` and `Window` for `DecoratedWindow`. Keep
-command-line early exits above `nucleusApplication`.
+Swap `application { }` for `nucleusApplication { }`, and import `Window` from
+`dev.nucleusframework.application` instead of `androidx.compose.ui.window`. It takes the same
+parameters and the platform draws its title bar. Keep command-line early exits above
+`nucleusApplication`.
 
 ```diff
 -import androidx.compose.ui.window.Window
 -import androidx.compose.ui.window.application
-+import dev.nucleusframework.application.DecoratedWindow
++import dev.nucleusframework.application.Window
 +import dev.nucleusframework.application.nucleusApplication
-+import dev.nucleusframework.window.TitleBar
 
 -fun main() = application {
--    Window(onCloseRequest = ::exitApplication, title = "MyApp") {
 +fun main(args: Array<String>) = nucleusApplication(args) {
-+    DecoratedWindow(onCloseRequest = ::exitApplication, title = "MyApp") {
-+        TitleBar { Text(title) }
+     Window(onCloseRequest = ::exitApplication, title = "MyApp") {
          App()
      }
  }
 ```
+
+If a file still imports `androidx.compose.ui.window.*`, keep the explicit
+`import dev.nucleusframework.application.Window`, or the call is ambiguous. For a title bar drawn in
+Compose, use `DecoratedWindow` and a `TitleBar` instead. See
+[Choose a window kind](/docs/windows#choose-a-window-kind).
 
 Then replace each AWT API. Compose Desktop's `Window`, `DialogWindow` and `Tray` fail under
 `nucleusApplication`:
 
 | Compose Desktop (AWT) | Nucleus |
 | --- | --- |
-| `Window(…)` | [`DecoratedWindow(…)`](/docs/windows) |
-| `DialogWindow(…)` | [`DecoratedDialog(…)`](/docs/windows/dialogs-popups) |
+| `Window(…)` | [`Window(…)`](/docs/windows#choose-a-window-kind) from `dev.nucleusframework.application`, or `DecoratedWindow(…)` for a Compose title bar |
+| `DialogWindow(…)` | [`DialogWindow(…)`](/docs/windows/dialogs-popups#use-the-platforms-title-bar) from `dev.nucleusframework.application`, or `DecoratedDialog(…)` |
 | `Tray(…)` | `Tray(…)` from the [`tray` module](/docs/os/tray) (`dev.nucleusframework:nucleus.tray`) |
 | `MenuBar { }` | [`menu-macos`](/docs/os/menus/menu-bar) for the macOS app menu |
 | `SwingPanel`, AWT `Canvas` | [`NativeView`](/docs/native-content/native-views) |
@@ -908,7 +922,7 @@ what each feature adds over Compose Desktop.
 
 ## What's next
 
-- [Windows](/docs/windows): `nucleusApplication`, `DecoratedWindow` and the title bar.
+- [Windows](/docs/windows): `nucleusApplication`, `Window`, `DecoratedWindow` and the title bar.
 - [Configuration](/docs/start/configuration): the full `nucleus { }` DSL.
 - [Auto-update](/docs/packaging/auto-update): ship updates with YAML metadata.
 - [GraalVM](/docs/performance/graalvm): package a native image.
@@ -995,8 +1009,9 @@ underneath it, and the Gradle plugin packages the result. `DecoratedWindow` and 
 closes. Input, composition and drawing share one thread; see [Threading](/docs/concepts/threading).
 
 The AWT backends (`decorated-window-awt`, `-jbr`, `-jni`), `NucleusBackend` and the `backend =`
-argument are gone. Compose Desktop's AWT `Window`, `Dialog` and `Tray` are unsupported. See
-[Migrate from 2.x](/docs/migrate/from-2.x).
+argument are gone. Compose Desktop's AWT `Window`, `DialogWindow` and `Tray` are unsupported: use
+the Nucleus [`Window` and `DialogWindow`](/docs/windows#choose-a-window-kind), with the same
+parameters. See [Migrate from 2.x](/docs/migrate/from-2.x).
 
 ## Where AWT still runs
 
@@ -1381,10 +1396,11 @@ From a clone of the Nucleus repository:
 
 URL: https://nucleusframework.dev/en/docs/windows
 
-Open native desktop windows from Compose with nucleusApplication and DecoratedWindow, set their chrome, and route secondary windows through a host.
+Open native desktop windows from Compose with nucleusApplication, Window, and DecoratedWindow, set their chrome, and route secondary windows through a host.
 
-`nucleusApplication` starts the Nucleus runtime and `DecoratedWindow` opens a native window with a
-Compose title bar slot. Both come with `nucleus-application`.
+`nucleusApplication` starts the Nucleus runtime. `DecoratedWindow` opens a native window with a
+Compose title bar slot, and `Window` opens one with the platform's own title bar. All three come
+with `nucleus-application`.
 
 ## Open a window
 
@@ -1409,8 +1425,59 @@ options (single instance, locale, Dock policy, exit behavior) live on
 [Application](/docs/lifecycle/application).
 
 Nucleus has a single window backend: `NucleusBackend`, `LocalNucleusBackend`, and `backend =` are
-gone. Compose Desktop's AWT `Window`, `Dialog`, and `Tray` are unsupported. See
+gone. Compose Desktop's AWT `Window`, `DialogWindow`, and `Tray` don't work: use the Nucleus
+`Window` and `DialogWindow` below, and the `tray` module. See
 [Migrate from 2.x](/docs/migrate/from-2.x).
+
+## Choose a window kind
+
+Nucleus has two kinds of window. Both are native, AWT-free windows with the same window handle,
+lifecycle, and view models.
+
+| | `Window` / `DialogWindow` | `DecoratedWindow` / `DecoratedDialog` |
+| --- | --- | --- |
+| Title bar and frame | Drawn by the platform | Drawn in Compose, in a `TitleBar` slot |
+| Look | Native on each OS, follows system settings | Yours: custom chrome, toolkits, macOS glass, Mica |
+| Parameters | Compose Desktop's, with the same defaults | Extra options: `minimizable`, `popupFor`, `hiddenFromDock`, `clickThrough`, and more |
+
+`Window` is the Nucleus counterpart of Compose Desktop's `androidx.compose.ui.window.Window`, which
+needs AWT. It takes the same parameters with the same defaults, so moving a call site over is an
+import change:
+
+```kotlin
+import dev.nucleusframework.application.Window
+import dev.nucleusframework.application.nucleusApplication
+
+fun main() = nucleusApplication {
+    Window(
+        onCloseRequest = ::exitApplication,
+        state = rememberWindowState(size = DpSize(1024.dp, 720.dp)),
+        title = "MyApp",
+    ) {
+        Box(Modifier.fillMaxSize()) { /* app content */ }
+    }
+}
+```
+
+The platform draws the decorations:
+
+- **macOS**: the standard AppKit title bar, with the traffic lights, native drag, and double-click.
+- **Windows**: the Win32 caption and frame, with Snap Layouts, the Alt+Space menu, and the system
+  colours.
+- **Linux**: the window manager on X11, KWin's server-side decorations on Plasma, and GTK's own
+  title bar on GNOME Wayland.
+
+Nucleus draws no chrome in a `Window`. A `TitleBar` or `WindowScaffold` in its content is plain
+content: it shows no window controls and reserves no room for them. `undecorated = true` gives a
+fully borderless window. `nucleusWindow` works in the content as in any other window.
+
+Choose `Window` for a standard app or a port from Compose Desktop. Choose `DecoratedWindow` when you
+want your own title bar: a search field or tabs in the bar, a toolkit theme, or the materials of
+[`WindowScaffold`](/docs/windows/window-scaffold).
+
+The name is Compose's on purpose. A file that imports both `androidx.compose.ui.window.*` and
+`dev.nucleusframework.application.*` must add `import dev.nucleusframework.application.Window`, or
+the call is ambiguous.
 
 ## Lay out the title bar
 
@@ -1451,8 +1518,8 @@ on `NucleusWindowHost.Window`. A custom `NucleusWindowHost` must add them.
 
 ## Open a window from composition
 
-`DecoratedWindow` and `DecoratedDialog` also exist without a receiver. Call them from a navigation
-destination or a row action:
+`Window`, `DialogWindow`, `DecoratedWindow`, and `DecoratedDialog` also exist without a receiver.
+Call them from a navigation destination or a row action:
 
 ```kotlin
 @Composable
@@ -1612,6 +1679,13 @@ A failure inside composition can't resume: close and recreate the window, or ret
 | `onPreviewKeyEvent` / `onKeyEvent` | `{ false }` | Return `true` to consume. |
 | `transparent` / `forceX11` | `false` | Creation-time only. |
 | `clickThrough` / `visibleOnAllWorkspaces` | `false` | Reactive. See [Overlay windows](/docs/windows/overlay-windows). |
+
+### Window parameters
+
+`Window` takes Compose Desktop's parameters with the same defaults: `onCloseRequest`, `state`,
+`visible`, `title` (`"Untitled"`), `icon`, `undecorated`, `transparent`, `resizable`, `enabled`,
+`focusable`, `alwaysOnTop`, `onPreviewKeyEvent`, and `onKeyEvent`. The
+[window API v2](/docs/windows/window-state) overload adds `minSize` and `maxSize`.
 
 ### Title bar modifiers
 
@@ -1967,7 +2041,7 @@ same flag. For click-through windows, see [Overlay windows](/docs/windows/overla
 
 URL: https://nucleusframework.dev/en/docs/windows/dialogs-popups
 
-Open modal dialogs with DecoratedDialog, HostedDialog, or a toolkit dialog, and render Compose popups as native surfaces placed against the screen.
+Open modal dialogs with DecoratedDialog, DialogWindow, HostedDialog, or a toolkit dialog, and render Compose popups as native surfaces placed against the screen.
 
 On this page, you'll open native dialogs owned by a window and turn Compose popups, menus and
 tooltips into native surfaces that can leave the window.
@@ -2016,6 +2090,30 @@ of the size to fit the content ([Size a window to its content](/docs/windows/win
 For screen selection and position providers, pass a v2 `DialogState` from
 `dev.nucleusframework.window.tao.v2` ([Use a dialog state](/docs/windows/window-state#use-a-dialog-state)).
 
+### Use the platform's title bar
+
+`DialogWindow` is the dialog counterpart of [`Window`](/docs/windows#choose-a-window-kind): the
+platform draws its title bar and frame, and Nucleus draws no chrome. It replaces Compose Desktop's
+`androidx.compose.ui.window.DialogWindow` with an import change:
+
+```kotlin
+import dev.nucleusframework.application.DialogWindow
+
+if (showSettings) {
+    DialogWindow(
+        onCloseRequest = { showSettings = false },
+        state = rememberDialogState(size = DpSize(480.dp, 320.dp)),
+        title = "Settings",
+    ) {
+        SettingsContent()
+    }
+}
+```
+
+It has the same owner and blocking behaviour as `DecoratedDialog`, and keeps Compose's defaults, so
+it is resizable unless you pass `resizable = false`. Compose's `undecorated`, `transparent`, and
+`alwaysOnTop` are not offered. A `DialogTitleBar` in its content shows no close button.
+
 ## Use a toolkit dialog
 
 | Toolkit | Dialog | Title bar |
@@ -2041,7 +2139,8 @@ and the Material 2 dialog is now a `NucleusApplicationScope` extension. See
 
 - To let an app choose the dialog chrome for a library, call `HostedDialog`. See
   [Route windows through a host](/docs/windows#route-windows-through-a-host).
-- Compose Desktop's AWT `DialogWindow` is unsupported. Compose's in-window `Dialog`, which
+- Compose Desktop's AWT `DialogWindow` doesn't work: import
+  `dev.nucleusframework.application.DialogWindow` instead. Compose's in-window `Dialog`, which
   `AlertDialog` uses, works in any Nucleus window.
 
 ## Open popups as native surfaces
@@ -10287,8 +10386,10 @@ fun main(args: Array<String>) = nucleusApplication(args) {
 ```
 
 Pass the `main` arguments so deep links and login launches reach the runtime. The app ends on
-`exitApplication()` or when its last window closes. Use `DecoratedWindow`, not Compose Desktop's
-AWT `Window`, `Dialog`, or `Tray`: they compile in this scope but are not supported.
+`exitApplication()` or when its last window closes. Compose Desktop's AWT `Window`, `DialogWindow`,
+and `Tray` compile in this scope but are not supported. Use `Window` and `DialogWindow` from
+`dev.nucleusframework.application`, or `DecoratedWindow`. See
+[Choose a window kind](/docs/windows#choose-a-window-kind).
 
 ## Choose what happens on exit
 
@@ -18297,7 +18398,6 @@ real apps. See [Tool windows](/docs/tool-windows).
 
 | Work | Description |
 | --- | --- |
-| Platform-decorated windows | `Window` and `DialogWindow` with the OS's own title bar and frame |
 | Linux desktop entry matching | Wayland `app_id` and X11 `WM_CLASS` that match the `.desktop` entry, dev runs included |
 | Faster differential updates | Smaller and sturdier delta downloads in the updater |
 
@@ -18409,8 +18509,8 @@ breaks: read the
   `nucleusApplication(backend = …)` and `NucleusApplicationScope.backend`.
   `nucleus-application` now brings `window-runtime` (formerly `decorated-window-tao`) itself. See
   [Remove the backend selection](/docs/migrate/from-2.x#remove-the-backend-selection).
-- **No AWT windows** (#593). Compose Desktop's `Window`, `Dialog` and `Tray` are unsupported,
-  `NucleusWindowUnsafe.awtWindow` / `awtDialog` are removed, and the receiver-less AWT overloads
+- **No AWT windows** (#593). Compose Desktop's AWT `Window`, `DialogWindow` and `Tray` are
+  unsupported (import the Nucleus `Window` and `DialogWindow` instead), `NucleusWindowUnsafe.awtWindow` / `awtDialog` are removed, and the receiver-less AWT overloads
   of `MaterialDecoratedWindow`, `MaterialDecoratedDialog`, `JewelDecoratedWindow` and
   `JewelDecoratedDialog` are gone. See
   [Replace Compose Desktop windows, dialogs and tray](/docs/migrate/from-2.x#replace-compose-desktop-windows-dialogs-and-tray)
@@ -18522,6 +18622,11 @@ breaks: read the
 
 ### New features
 
+- **`Window` and `DialogWindow` with the platform's own decorations** (#841, #864). The platform
+  draws the title bar and frame: AppKit on macOS, the Win32 caption with Snap Layouts on Windows,
+  the window manager, KWin or GTK on Linux. `Window` takes the parameters and defaults of
+  Compose Desktop's `Window`, so moving a call site is an import change. See
+  [Choose a window kind](/docs/windows#choose-a-window-kind).
 - **`authentication` module** (#887). Asks the OS to confirm the device owner is present from
   Kotlin Multiplatform code: Touch ID on macOS, Face ID or Touch ID on iOS, Windows Hello,
   `BiometricPrompt` on Android and polkit on Linux. The plugin's `linux { polkitActions { } }`
