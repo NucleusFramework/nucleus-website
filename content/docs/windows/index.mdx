@@ -144,6 +144,44 @@ Button(onClick = { nucleusWindow.setMaximized(true) }) { Text(if (focused) "Maxi
 IME composition reaches Compose text fields as preedit on every platform, and the candidate window
 follows the caret. Keys the IME consumes don't reach the text field.
 
+## View models and lifecycle
+
+Each window and each dialog has its own view-model store, lifecycle and saved-state registry.
+Inside its content, `LocalViewModelStoreOwner`, `LocalLifecycleOwner` and
+`LocalSavedStateRegistryOwner` resolve to that window. `viewModel { }` (from
+`org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose`) returns one instance per window,
+and the window's view models are cleared when it closes.
+
+```kotlin
+fun main() = nucleusApplication {
+    for (document in documents) {
+        key(document.id) {
+            DecoratedWindow(onCloseRequest = { close(document) }) {
+                val editor = viewModel { EditorViewModel(document) } // one per window
+                Editor(editor)
+            }
+        }
+    }
+}
+```
+
+The window's lifecycle follows its state:
+
+| Window | Lifecycle state |
+| --- | --- |
+| Not shown yet, or minimized | `CREATED` |
+| Visible, without focus | `STARTED` |
+| Focused | `RESUMED` |
+| Closing, content still composed | `CREATED`, so `ON_PAUSE` and `ON_STOP` reach your observers |
+| Closed | `DESTROYED`, and its view models are cleared |
+
+- Popups use the lifecycle and store of the window that opens them.
+- A `SavedStateHandle` lives in memory only: it doesn't survive an app restart.
+- On native Wayland, the app can't tell that the compositor minimized a window, so the window stays
+  `STARTED` or `RESUMED`. Only the focus change is seen.
+- A satellite or a tab keeps its own view models when it moves between windows. See
+  [Tool windows](/docs/tool-windows#shared-ideas).
+
 ## Handle uncaught exceptions
 
 An exception that escapes a window event is fatal: Nucleus logs it, shows an error dialog, and

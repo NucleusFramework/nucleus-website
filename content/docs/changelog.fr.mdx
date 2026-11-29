@@ -12,10 +12,29 @@ les changements incompatibles de la version.
 **Sortie : à venir**
 
 Nucleus 3.0 ne garde qu'un backend de fenêtrage, Tao, et supprime les modules de fenêtre AWT,
-JBR et JNI. La version majeure signale des ruptures d'API : lisez le
+JBR et JNI. Elle sort en même temps que Compose Multiplatform 1.13, qu'elle exige. La version
+majeure signale des ruptures d'API : lisez le
 [guide de migration](/docs/migrate/from-2.x) avant de mettre à jour, et suivez sa checklist.
 
 ### Changements incompatibles
+
+- **Compose Multiplatform 1.13 est requis** (#671, #934). Le runtime Tao est construit contre des
+  internes de Compose 1.13. Le build échoue quand `org.jetbrains.compose.ui:ui-desktop` se résout
+  vers une version plus ancienne, et avertit quand le plugin `org.jetbrains.compose` est antérieur
+  à 1.13. Voir [Passer à Compose 1.13](/docs/migrate/from-2.x#passer-à-compose-113).
+- **Les modules `decorated-window-*` deviennent `window-*`** (#967). `decorated-window-tao`
+  s'appelle désormais `window-runtime` ; `-core`, `-jewel`, `-material2` et `-material3` gardent
+  leur suffixe. Seules les coordonnées Gradle changent, pas les packages Kotlin. Voir
+  [Renommer les modules de fenêtres](/docs/migrate/from-2.x#renommer-les-modules-de-fenêtres).
+- **Le tray fait partie de Nucleus** (#948). ComposeNativeTray devient le module `tray`
+  (`nucleus.tray`, icône et menu, sans runtime de fenêtres) et le module `tray-app`
+  (`nucleus.tray-app`, `TrayApp`). Les packages passent de `dev.nucleusframework.composenativetray`
+  à `dev.nucleusframework.tray`, et le tray partage la version de Nucleus. Les backends Windows,
+  macOS et Linux sont réécrits après des suites de torture. Voir
+  [Passer le tray aux modules tray de Nucleus](/docs/migrate/from-2.x#passer-le-tray-aux-modules-tray-de-nucleus).
+- **Les fournisseurs de l'API de fenêtres v2 suivent Compose 1.13** (#934).
+  `WindowPositionProvider.CenteredOnScreen` devient `CenteredInScreenBounds` et `AlignedToScreen`
+  devient `AlignedToScreenAvailableBounds`. Voir [État de fenêtre](/docs/windows/window-state).
 
 - **`GitHubProvider` ne prend plus de token** (#790). `GitHubProvider(owner, repo, token)` ne
   compile plus ; les dépôts privés et GitHub Enterprise Server passent par le nouveau
@@ -28,7 +47,8 @@ JBR et JNI. La version majeure signale des ruptures d'API : lisez le
 - **Tao est le seul backend de fenêtrage** (#593). `decorated-window-awt`, `decorated-window-jbr`
   et `decorated-window-jni` disparaissent, avec `NucleusBackend`, `LocalNucleusBackend`,
   `nucleusApplication(backend = …)` et `NucleusApplicationScope.backend`.
-  `nucleus-application` apporte désormais `decorated-window-tao` lui-même. Voir
+  `nucleus-application` apporte désormais `window-runtime` (anciennement `decorated-window-tao`)
+  lui-même. Voir
   [Supprimer la sélection du backend](/docs/migrate/from-2.x#supprimer-la-sélection-du-backend).
 - **Plus de fenêtres AWT** (#593). `Window`, `Dialog` et `Tray` de Compose Desktop ne sont plus
   pris en charge, `NucleusWindowUnsafe.awtWindow` / `awtDialog` sont supprimés, tout comme les
@@ -49,6 +69,13 @@ JBR et JNI. La version majeure signale des ruptures d'API : lisez le
   Voir [Choisir un canal PKG](/docs/packaging/macos#choisir-un-canal-pkg).
 
 ### Changements de comportement
+
+- **Les libellés du menu du tray sont littéraux** (#948). `&` et `_` ne sont plus des
+  mnémoniques, et un libellé `-` est un élément ; utilisez `Divider()` pour les séparateurs. Chaque
+  tray est indépendant, et les callbacks exécutent toujours les lambdas les plus récentes. Voir
+  [Menu du tray](/docs/os/tray/menu).
+- **Chaque fenêtre a son propre `ViewModelStore` et son propre propriétaire de cycle de vie**
+  (#913), et les view models d'un contenu relocalisable le suivent quand il change de fenêtre. Voir [Fenêtres](/docs/windows).
 
 - **AppX n'est plus sandboxé** (#793). Il passe par le pipeline Windows standard, ce qui ajoute
   `packageGraalvmAppX`, et `ExecutableRuntime.isSandboxed()` y renvoie `false` ; utilisez
@@ -115,7 +142,7 @@ JBR et JNI. La version majeure signale des ruptures d'API : lisez le
   `-Dnucleus.tao.outOfFrameExecutor=false` rétablit l'ancien comportement. Voir
   [Notes](/docs/performance/rendering#notes).
 - **`SystemInfo.process(pid)` ne lit qu'un processus** (#779, #784, #797) au lieu de parcourir la
-  table des processus pour chaque champ. Voir [Informations système](/docs/os/system-info).
+  table des processus pour chaque champ. Voir [Infos système](/docs/os/system-info).
 - **Cmd+Q et Dock → Quitter appellent `onCloseRequest`** (#696). Chaque fenêtre ouverte reçoit
   la demande : un gestionnaire qui ne quitte jamais bloque la fermeture. Voir
   [Gérer un quit système](/docs/lifecycle/application#gérer-un-quit-système).
@@ -146,6 +173,24 @@ JBR et JNI. La version majeure signale des ruptures d'API : lisez le
   [Mode sombre](/docs/os/theme/dark-mode#thème-fourni-par-nucleusapplication).
 
 ### Nouvelles fonctionnalités
+
+- **App links** (#939). `nativeDistributions { appLinks("example.com") }` ouvre des
+  liens `https://` vérifiés dans l'application : via `windows.appUriHandler` dans les packages AppX
+  Windows, via les Universal Links dans les builds macOS signés. Les liens arrivent dans
+  `onDeepLink`. Voir [App links](/docs/lifecycle/app-links).
+- **Détails des disques et demandes d'éjection** (#888). `DiskInfo` gagne `volumeId` et
+  `connection`, `disksFlow()` suit les disques qui apparaissent et disparaissent, et
+  `onEjectRequest { }` peut refuser une éjection sous Windows et macOS. Voir
+  [Infos système](/docs/os/system-info).
+- **Les installations Linux échouées sont signalées** (#910). Après l'échec d'une installation deb
+  ou rpm, l'application continue de tourner et `consumeInstallFailure()` renvoie la version, le code
+  de sortie et la sortie. Voir [Mise à jour automatique](/docs/packaging/auto-update).
+- **Texte et URL déposés** sous Windows et Linux (#947, #930). Lisez-les dans `event.taoPayload`.
+  Voir [Glisser-déposer](/docs/input/drag-and-drop).
+- **`NativeView(placedAsOverlay = true)`** sous macOS (#924, #920) place la vue au-dessus de
+  Compose, découpée par ses ancêtres Compose. Voir [Vues natives](/docs/native-content/native-views).
+- **Tactile direct sous macOS 27** (#893, #892) : écrans tactiles et Sidecar arrivent dans Compose
+  comme entrée tactile. Voir [Stylet et tactile](/docs/input/pen-stylus).
 
 - **Module `microsoft-store`** (#566). Lit la licence Microsoft Store et l'essai gratuit d'une
   application payante, vend la version complète et des add-ons (durables, consommables,
@@ -345,12 +390,41 @@ JBR et JNI. La version majeure signale des ruptures d'API : lisez le
 
 ### Dépendances
 
-- **electron-builder 26.17.0** (#743).
-- **Kotlin 2.4.20, Compose Multiplatform 1.12.1, Jewel 0.41.0** (#723). Les applications ont besoin
-  de Kotlin 2.4.20 ou plus récent et de Compose 1.12.1. Voir
+- **Kotlin 2.4.21, Compose Multiplatform 1.13.0, Jewel 0.43.0** (#934, #966). Les applications
+  ont besoin de Kotlin 2.4.21 ou plus récent et de Compose 1.13. Voir
   [Compatibilité](/docs/start/install#compatibilité).
+- **electron-builder 26.18.1** (#940).
+- **Tao embarqué en 0.37.3** (#950).
+- **GraalVM 25i6 (25.6.5.1) par défaut** pour le canal innovation (#964).
 
 ### Corrections de bugs
+
+- **Les packages AppX reçoivent leurs associations de fichiers** (#937).
+- **Le texte tapé arrive après son key-down** sous macOS et Linux, et les frappes de la méthode de
+  saisie lui restent (#949).
+- **Corrections de rendu** : les fenêtres X11 ne clignotent plus en transparent au changement de
+  focus (#956), les présentations Wayland gardent le rythme quand une fenêtre est masquée (#960,
+  #958), les étapes de redimensionnement macOS se présentent dans la transaction de la fenêtre
+  (#955, #953), les surfaces GL en couche masquées sous Windows terminent leur peinture (#926), et
+  les fenêtres se repeignent quand l'écran de la console se rallume (#971, #962).
+- **Déplacement des fenêtres** : un dialogue macOS suit le pointeur (#954), et déplacer une fenêtre
+  en partie hors écran ne saccade plus sous Windows (#968).
+- **Les dialogues à contenu ajusté** prennent leur taille depuis la largeur demandée, à toute
+  échelle (#933, #890).
+- **Un dialogue modal rend le focus à son propriétaire** à sa fermeture (#946, #832), et une couche
+  de popup native qui a le focus reçoit le clavier sous Windows.
+- **Une `NativeView` qui quitte la composition** pendant la passe d'overlay de fusion ne fait plus
+  planter Windows (#970, #901).
+- **Le watchdog** ne signale plus un blocage laissé par une portée `expectUnresponsive` (#969,
+  #643).
+- **GraalVM** : les images natives headless ignorent `libfontmanager` (#942), et les images
+  sandboxées redirigent les bibliothèques natives en cache (#941).
+- **Les mises à jour deb/rpm Linux se relancent** depuis un répertoire de travail qui existe (#959).
+- **Le planificateur Linux se déclare indisponible dans un Flatpak** (#965), et les manifestes
+  Flathub suivent l'ordre des clés de Flathub (#961).
+- **`ProcessInfo.cmd` renvoie l'argv complet** sous Linux et macOS (#932, #785).
+- **MPRIS sous Linux** garde les identifiants de piste lors des rafraîchissements de métadonnées,
+  extrapole la position et l'arrête à la durée de la piste (#905, #925, #931).
 
 - **Une application Nucleus dans un Flatpak se comporte comme telle** (#897).
   `ExecutableRuntime.type()` renvoie `FLATPAK` pour une archive réempaquetée, l'`app_id` Wayland

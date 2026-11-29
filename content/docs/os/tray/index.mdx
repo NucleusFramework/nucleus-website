@@ -9,18 +9,20 @@ import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
 `Tray` draws a system tray icon and its native menu from Compose on macOS, Windows, and Linux.
 The icon and the menu update when the state they read changes.
 
-<Callout type="info" title="Separate repository">
-The tray ships from [`NucleusFramework/ComposeNativeTray`](https://github.com/NucleusFramework/ComposeNativeTray)
-with its own version. Add `dev.nucleusframework:composenativetray` for `Tray` and the menu DSL,
-and `dev.nucleusframework:composenativetray-app` for [tray apps](/docs/os/tray/tray-app).
+## Add the dependency
 
-<Version module="tray" />
-</Callout>
+```kotlin title="build.gradle.kts"
+implementation("dev.nucleusframework:nucleus.tray:<version>")
+```
+
+`tray` holds `Tray` and the [menu DSL](/docs/os/tray/menu). It needs no window backend and does
+not depend on `nucleus-application`, so a daemon or an app without Nucleus windows can use it.
+For a popup anchored to the icon, add [`tray-app`](/docs/os/tray/tray-app) instead.
 
 ## Add a tray icon
 
 ```kotlin
-import dev.nucleusframework.composenativetray.tray.api.Tray
+import dev.nucleusframework.tray.Tray
 
 fun main() = nucleusApplication {
     Tray(
@@ -41,7 +43,8 @@ The icon stays while `Tray` is in the composition, so wrap it in an `if` to hide
 
 <Callout type="warn" title="Changed in 3.0">
 Compose Desktop's `androidx.compose.ui.window.Tray` relies on AWT and does not work under
-`nucleusApplication`. Use `dev.nucleusframework.composenativetray.tray.api.Tray`. See
+`nucleusApplication`. Use `dev.nucleusframework.tray.Tray`. The tray used to ship from the
+separate `composenativetray` library; it is now part of Nucleus and shares its version. See
 [Migrate from 2.x](/docs/migrate/from-2.x).
 </Callout>
 
@@ -52,6 +55,9 @@ Compose Desktop's `androidx.compose.ui.window.Tray` relies on AWT and does not w
 `primaryAction` runs on a left click on macOS and Windows. On Linux, KDE fires it on a single
 click and GNOME on a double click. Without `primaryAction`, a click opens the menu.
 `onMenuOpened` runs each time the menu opens, so you can refresh data first.
+
+Both callbacks always run the latest lambdas you passed, so they see current state. A new lambda
+on each recomposition does not rebuild the tray.
 
 ## Set the icon
 
@@ -79,14 +85,25 @@ Tray(
 <Accordions>
 <Accordion title="Under the hood">
 
-- Compose renders the icon offscreen when its state changes and hands the pixels to the native
-  tray API. The library records the menu items during composition and rebuilds the native menu
-  when they change. It does not use AWT.
+- Compose renders the icon offscreen when its state changes and writes it to a file for the
+  native tray API. Identical renders share one file, and the cache keeps at most 64 files. Raise
+  the cap with `-Dnucleus.tray.iconCacheSize=<n>`.
+- The library records the menu items during composition and rebuilds the native menu when they
+  change. A change that keeps the same icon skips the render. It does not use AWT.
 - macOS uses an `NSStatusItem`, with light and dark variants of an untinted vector rendered ahead
   of time. Windows uses `Shell_NotifyIcon`. Linux uses a StatusNotifierItem with a DBusMenu menu.
 
 </Accordion>
 </Accordions>
+
+## Notes
+
+- Each `Tray` is independent: several trays can live in one app, and disposing one leaves the
+  others and their menus untouched.
+- Under GNOME, the AppIndicator extension opens the menu on a single click and calls
+  `primaryAction` on a double click. With no menu, a single click does nothing.
+- On Linux the tray registers as a StatusNotifierItem. When its usual bus name is taken, as can
+  happen in a Flatpak sandbox, it registers under its connection's unique name instead.
 
 ## What's next
 

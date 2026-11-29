@@ -32,7 +32,7 @@ SystemInfo.batteryInfo()?.let { battery ->
 ```
 
 - Each call reads the current values and returns; nothing polls or caches, except
-  `connectivityFlow()` and `renderTier()`. To refresh a display,
+  `connectivityFlow()`, `disksFlow()` and `renderTier()`. To refresh a display,
   call again on your own schedule, off the UI thread for the expensive ones.
 - A value the host cannot provide comes back as `null` (single values) or an empty list. No call
   throws.
@@ -74,6 +74,67 @@ that fails mid-stream keeps the last state instead of reporting a disconnection.
 | macOS | `NWPathMonitor`; metered means an expensive path (cellular, hotspot) or Low Data Mode | Only `FULL`, `NONE` and `UNKNOWN`: captive portals and limited access are not detected |
 | Linux | The xdg-desktop-portal `NetworkMonitor`, else NetworkManager on the system bus | Neither available: one `UNKNOWN` state |
 
+## Watch disks
+
+`disksFlow()` emits the current volumes, then the new list each time a volume is mounted,
+unmounted or remounted. The OS notifies the change, nothing is polled. All collectors share one
+native monitor, like `connectivityFlow()`. Bursts of changes are coalesced, and a change of free
+space alone is not emitted.
+
+```kotlin
+SystemInfo.disksFlow().collect { disks ->
+    externalDrives = disks.filter { it.connection == DiskConnection.EXTERNAL }
+}
+```
+
+`connection` tells how the storage is attached. Prefer it to `isRemovable`, which is also true for
+card readers and optical drives:
+
+| Connection | Meaning |
+| --- | --- |
+| `INTERNAL` | Built into the machine: SATA, NVMe, eMMC |
+| `EXTERNAL` | A hot-pluggable port or slot: USB, Thunderbolt / USB4, FireWire, SD cards |
+| `NETWORK` | A network file system: NFS, SMB / CIFS, SSHFS, WebDAV |
+| `VIRTUAL` | Backed by a file or by memory: disk images, loop devices, VHDs, RAM disks |
+| `UNKNOWN` | The platform cannot tell |
+
+`volumeId` finds a volume again after its drive letter or mount point changed. It holds the file
+system UUID or serial for a local volume, the mount source for a network volume, and `null` when
+the volume has none. It is stable on one machine; the same drive can report a different id on
+another OS.
+
+| OS | Source |
+| --- | --- |
+| Linux | `/proc/self/mountinfo` |
+| Windows | `WM_DEVICECHANGE` and the volume device interface |
+| macOS | DiskArbitration |
+
+### Refuse an eject
+
+`onEjectRequest { … }` asks your handler before a volume is ejected, so you can close the files you
+keep open there. Return `true` to let the eject proceed, `false` to refuse it: the OS then tells
+the user the volume is in use.
+
+```kotlin
+val registration = SystemInfo.onEjectRequest { disk ->
+    if (library.isOpenOn(disk.mountPoint)) library.close()
+    true
+}
+
+// Later, to remove the handler
+registration.close()
+```
+
+- The handler runs on a background thread and must answer within 3 seconds. A slower handler, or
+  one that throws, lets the eject proceed.
+- With several handlers, any refusal wins.
+- Windows asks for an Explorer eject or "Safely Remove Hardware" of a removable or external drive.
+  macOS asks for an unmount or eject through Finder, `diskutil` or DiskArbitration.
+- Forced unmounts, a drive pulled out without ejecting it, and a direct `umount` are never asked.
+  On Windows, that includes detaching a disk image (ISO, VHD).
+- Linux has no such hook: the handler is never called. Collect `disksFlow()` to react after the
+  fact.
+
 ## Detect a weak GPU
 
 `renderTier()` probes the default render device once and caches the answer. Use it to turn off
@@ -103,7 +164,9 @@ val lowEnd = SystemInfo.renderTier() in setOf(RenderTier.SOFTWARE, RenderTier.LE
 | `osInfo()` | `OsInfo?`: `name`, `osVersion`, `longOsVersion`, `kernelVersion`, `distributionId`, `hostName`, `cpuArch`, `uptime`, `bootTime` |
 | `cpuInfo()` | `CpuGlobalInfo?`: `globalCpuUsage`, `physicalCoreCount`, `cpus` (one `CpuInfo` per logical core: `name`, `vendorId`, `brand`, `frequency`, `cpuUsage`) |
 | `memoryInfo()` | `MemoryInfo?`: `totalMemory`, `freeMemory`, `availableMemory`, `usedMemory`, `totalSwap`, `freeSwap`, `usedSwap`, in bytes |
-| `disks()` | `List<DiskInfo>`: `name`, `fileSystem`, `mountPoint`, `totalSpace`, `availableSpace`, `kind`, `isRemovable`, `isReadOnly` |
+| `disks()` | `List<DiskInfo>`: `name`, `fileSystem`, `mountPoint`, `totalSpace`, `availableSpace`, `kind`, `isRemovable`, `isReadOnly`, `volumeId`, `connection` (`DiskConnection`) |
+| `disksFlow()` | `Flow<List<DiskInfo>>`: the current volumes, then the new list on every mount change |
+| `onEjectRequest(handler: (DiskInfo) -> Boolean)` | `AutoCloseable`: close it to remove the handler |
 | `gpus()` | `List<GpuInfo>`: name, vendor and device ids, video memory, and, where the driver reports them, `driverVersion`, `temperature`, `gpuUsage`, clocks, fan speed, power draw |
 | `batteryInfo()` | `BatteryInfo?`: `stateOfCharge` (`0.0..1.0`), `state` (`Charging`, `Discharging`, `Full`, `Unknown`), `isPluggedIn`, capacities, `cycleCount`, `health`, time estimates, device identity. `null` without a battery |
 | `networks()` | `List<NetworkInterfaceInfo>` |

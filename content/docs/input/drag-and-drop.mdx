@@ -27,10 +27,10 @@ val target = remember {
 Box(Modifier.fillMaxSize().dragAndDropTarget(shouldStartDragAndDrop = { true }, target = target))
 ```
 
-Return `true` from `onDrop` to accept the data. `DataFlavor.stringFlavor` returns the same paths
-joined by newlines.
+Return `true` from `onDrop` to accept the data.
 
-- Inbound drops carry files only. Text, HTML and URL drops are not delivered.
+- On macOS, inbound drops carry files only. Windows and Linux also deliver dropped text and URLs.
+  HTML drops are not delivered.
 - The file list is available while the drag hovers, so `shouldStartDragAndDrop`, `onEntered` and
   `onMoved` can accept or refuse a drag by its paths or extensions. `onDrop` reads the dropped
   payload itself.
@@ -38,6 +38,41 @@ joined by newlines.
   window offers a copy; acceptance is decided once the paths arrive, or at the drop if the user
   releases sooner.
 - [`TrayApp`](/docs/os/tray/tray-app) popups accept drops through the same modifier.
+
+## Receive dropped text and links
+
+On Windows and Linux, a window accepts plain text and links, such as a link or an image dragged
+from a browser. Read them through `event.taoPayload` (`dev.nucleusframework.window.tao`):
+
+```kotlin
+override fun onDrop(event: DragAndDropEvent): Boolean {
+    val payload = event.taoPayload ?: return false
+    val link = payload.uris.firstOrNull()
+    val text = payload.text
+    val files = payload.files
+    // …
+    return true
+}
+```
+
+| Property | Holds |
+| --- | --- |
+| `files` | Absolute paths of the dragged files |
+| `text` | The plain text the source offers, or `null` |
+| `uris` | Non-file URIs, such as a link. Files are never repeated here |
+
+`taoPayload` is `null` for an event that does not come from a Nucleus window. The same data is in
+`event.awtTransferable`:
+
+| Flavor | Returns |
+| --- | --- |
+| `DataFlavor.javaFileListFlavor` | The files |
+| `DataFlavor.stringFlavor` | The text, else the URIs, else the file paths, one per line |
+| `text/uri-list` | The URIs, one per line |
+| `application/x-java-url` | The first URI as a `java.net.URL` |
+
+Hover events carry what the platform could read before the drop. The drop event always carries the
+full payload.
 
 ## Drag data out of the window
 

@@ -1,6 +1,6 @@
 ---
 title: Migrer de Nucleus 2.x vers 3.0
-description: Portez une application Nucleus 2.x vers 3.0. Retirez le choix du backend et les fenêtres AWT, changez l'import de l'état de fenêtre et passez en revue les changements d'exécution et de build.
+description: Portez une application Nucleus 2.x vers 3.0. Passez à Compose 1.13, renommez les dépendances et packages des fenêtres et du tray, retirez le choix du backend et les fenêtres AWT, et passez en revue les changements d'exécution et de build.
 ---
 
 import { Callout } from 'fumadocs-ui/components/callout';
@@ -13,7 +13,8 @@ le comportement sans casser la compilation.
 ## Avant de commencer
 
 - Passez le plugin et chaque artefact `dev.nucleusframework` en `<version>`.
-- Utilisez JDK 17 ou plus récent et Compose Multiplatform 1.12. Voir
+- Passez à Compose Multiplatform 1.13 et Kotlin 2.4.21, et utilisez JDK 17 ou plus récent.
+  Nucleus 3.0 sort avec Compose 1.13 et ne tourne pas sur 1.12. Voir
   [Compatibilité](/docs/start/install).
 - Si votre application utilise `decorated-window-jbr` ou `decorated-window-jni`, prévoyez du temps
   pour [retirer AWT](#remplacer-les-fenêtres-dialogues-et-tray-de-compose-desktop). C'est l'étape
@@ -28,9 +29,13 @@ de la fonctionnalité.
 
 | Changement | Action | Docs |
 | --- | --- | --- |
+| Compose Multiplatform 1.12 n'est pas pris en charge. Le build échoue quand Compose se résout vers une version antérieure à 1.13. | Appliquez `org.jetbrains.compose` 1.13 et retirez les contraintes qui fixent Compose. [Étape](#passer-à-compose-113) | [Installation](/docs/start/install#compatibilité) |
+| Les artefacts `decorated-window-*` s'appellent désormais `window-*` : `decorated-window-tao` devient `window-runtime`. Les packages Kotlin ne changent pas. | Renommez les dépendances que vous déclarez. [Étape](#renommer-les-modules-de-fenêtres) | [Modules](/docs/concepts/modules) |
+| Les artefacts `composenativetray` et `composenativetray-app` et leurs packages `dev.nucleusframework.composenativetray` disparaissent. Le tray devient les modules `tray` et `tray-app`, dans `dev.nucleusframework.tray`. | Changez la dépendance et les imports. [Étape](#passer-le-tray-aux-modules-tray-de-nucleus) | [Zone de notification](/docs/os/tray) |
+| `WindowPositionProvider.CenteredOnScreen` et `AlignedToScreen` sont renommés, comme dans Compose 1.13. | Utilisez `CenteredInScreenBounds` et `AlignedToScreenAvailableBounds`. [Étape](#passer-létat-de-fenêtre-au-package-v2-de-nucleus) | [État de fenêtre](/docs/windows/window-state) |
 | `decorated-window-awt`, `-jbr`, `-jni` supprimés. `NucleusBackend`, `LocalNucleusBackend`, `nucleusApplication(backend = …)` et `NucleusApplicationScope.backend` retirés. | Retirez la dépendance et l'argument `backend`. [Étape](#supprimer-la-sélection-du-backend) | [Fenêtres](/docs/windows) |
 | `NucleusWindowUnsafe.awtWindow` / `awtDialog` retirés. Surcharges AWT sans receveur de `MaterialDecoratedWindow`, `MaterialDecoratedDialog`, `JewelDecoratedWindow`, `JewelDecoratedDialog` retirées. | Utilisez `unsafe.taoWindow` et les receveurs `NucleusApplicationScope`. [Étape](#supprimer-la-sélection-du-backend) | [Toolkits](/docs/toolkits) |
-| `Window`, `DialogWindow` et `Tray` AWT de Compose Desktop ne sont pas pris en charge. `SwingPanel` et l'embarquement d'un `Canvas` AWT échouent à l'exécution. | Utilisez `DecoratedWindow`, `DecoratedDialog`, `HostedWindow` / `HostedDialog`, ComposeNativeTray et `NativeView`. [Étape](#remplacer-les-fenêtres-dialogues-et-tray-de-compose-desktop) | [Dialogues et popups](/docs/windows/dialogs-popups) |
+| `Window`, `DialogWindow` et `Tray` AWT de Compose Desktop ne sont pas pris en charge. `SwingPanel` et l'embarquement d'un `Canvas` AWT échouent à l'exécution. | Utilisez `DecoratedWindow`, `DecoratedDialog`, `HostedWindow` / `HostedDialog`, le module `tray` de Nucleus et `NativeView`. [Étape](#remplacer-les-fenêtres-dialogues-et-tray-de-compose-desktop) | [Dialogues et popups](/docs/windows/dialogs-popups) |
 | Les types `androidx.compose.ui.window.v2` de Compose sont refusés. | Importez `dev.nucleusframework.window.tao.v2` à la place. [Étape](#passer-létat-de-fenêtre-au-package-v2-de-nucleus) | [État de fenêtre](/docs/windows/window-state) |
 | `NucleusWindowHost.Window` prend deux nouveaux paramètres, `minimizable` et `maximizable`. | Ajoutez-les à votre hôte thématisé. [Étape](#mettre-à-jour-les-hôtes-de-fenêtre-personnalisés) | [Toolkits](/docs/toolkits) |
 | API de fenêtres d'outils des pré-versions renommées : `SatelliteDragKind` devient `WorkspaceDragKind`, `TabDropGhost.title` devient `TabDropGhost.tab`. La famille exige un opt-in. | Renommez, puis activez `ExperimentalNucleusApi`. [Étape](#activer-les-api-de-fenêtres-doutils) | [Fenêtres d'outils](/docs/tool-windows) |
@@ -55,6 +60,7 @@ de la fonctionnalité.
 | Les bibliothèques JNI de Nucleus sont livrées à côté de l'application empaquetée, plus dans ses JAR. | Chargez-les via `NativeLibraryLoader`, pas comme ressources. [Étape](#charger-les-bibliothèques-natives-nucleus-via-le-loader) | [Packaging](/docs/packaging) |
 | Les installations NSIS Windows placent le runtime et l'application dans `versions\<version>\`, et `installAndRestart` met à jour sans fermer l'application. | Ne construisez pas de chemins depuis la racine d'installation. Appelez `UpdateHandoff.signalReady()` si l'application n'affiche aucune fenêtre Nucleus. | [Mise à jour automatique](/docs/packaging/auto-update#mettre-à-jour-sans-fermer-lapplication-sous-windows) |
 | `ExecutableRuntime.isSandboxed()` renvoie `false` dans un package AppX. | Testez `ExecutableRuntime.isAppX()` pour détecter AppX. [Étape](#détecter-appx-avec-isappx) | [Type d'exécutable](/docs/lifecycle/executable-type) |
+| Les libellés du menu du tray sont littéraux : `&` et `_` ne sont plus des mnémoniques, et un libellé `-` est un élément, pas un séparateur. | Utilisez `Divider()` pour les séparateurs et retirez les marqueurs de mnémonique. [Étape](#passer-le-tray-aux-modules-tray-de-nucleus) | [Menu du tray](/docs/os/tray/menu) |
 | `TaoWindow.setOuterPosition` lève une `IllegalArgumentException` pour une position NaN, infinie ou hors limites (au-delà de ±1 000 000 dp). | Ne passez pas de valeurs sentinelles comme `Int.MIN_VALUE` en position de fenêtre. | [État de fenêtre](/docs/windows/window-state) |
 
 **Changements de build et de CI**
@@ -72,12 +78,68 @@ de la fonctionnalité.
 | `nucleusApplication(exitProcessOnExit = true)` est la valeur par défaut. | Passez `false` pour continuer après la dernière fenêtre. | [Application](/docs/lifecycle/application) |
 | `-Dnucleus.native.cacheDir` et `NativeLibraryLoader.cacheDirectory` déplacent le cache des bibliothèques natives. | Fat JAR, lancements depuis l'IDE, distributions construites sans le plugin. [Étape](#charger-les-bibliothèques-natives-nucleus-via-le-loader) | [Packaging](/docs/packaging) |
 
+## Passer à Compose 1.13
+
+Nucleus 3.0 est construit contre des internes de Compose Multiplatform 1.13 : sur 1.12, il échoue à
+l'exécution avec `NoClassDefFoundError` ou `NoSuchMethodError`. Le plugin le vérifie donc au build.
+
+1. Montez le plugin Compose et Kotlin :
+
+   ```diff title="build.gradle.kts"
+    plugins {
+   -    kotlin("jvm") version "2.4.20"
+   -    kotlin("plugin.compose") version "2.4.20"
+   -    id("org.jetbrains.compose") version "1.12.1"
+   +    kotlin("jvm") version "2.4.21"
+   +    kotlin("plugin.compose") version "2.4.21"
+   +    id("org.jetbrains.compose") version "1.13.0"
+        id("dev.nucleusframework") version "<version>"
+    }
+   ```
+
+2. Retirez les contraintes `strictly`, `force` ou de BOM qui maintiennent
+   `org.jetbrains.compose.ui:ui-desktop` sous 1.13. S'il en reste une, le build échoue avec
+   `Nucleus requires Compose Multiplatform 1.13 or newer`.
+3. Montez les bibliothèques qui suivent Compose, comme Material 3 et Jewel. L'adaptateur Jewel est
+   construit contre Jewel `0.43.0-263.8311.126`. Voir [Jewel](/docs/toolkits/jewel).
+
+Un plugin `org.jetbrains.compose` antérieur à 1.13 ne fait qu'afficher un avertissement, car Gradle
+monte de toute façon les bibliothèques Compose. Mettez-le quand même à jour : il injecte un agent
+Compose Hot Reload que Tao ne prend pas en charge.
+
+## Renommer les modules de fenêtres
+
+`decorated-window-tao` est le seul runtime de fenêtres, pas une décoration parmi d'autres : la
+famille `decorated-window-*` devient donc `window-*`. Seules les coordonnées Gradle changent : les
+packages Kotlin et les imports restent les mêmes.
+
+| Nucleus 2.x | Nucleus 3.0 |
+| --- | --- |
+| `nucleus.decorated-window-tao` | `nucleus.window-runtime` |
+| `nucleus.decorated-window-core` | `nucleus.window-core` |
+| `nucleus.decorated-window-jewel` | `nucleus.window-jewel` |
+| `nucleus.decorated-window-material2` | `nucleus.window-material2` |
+| `nucleus.decorated-window-material3` | `nucleus.window-material3` |
+
+```diff title="build.gradle.kts"
+ dependencies {
+     implementation("dev.nucleusframework:nucleus.nucleus-application:<version>")
+-    implementation("dev.nucleusframework:nucleus.decorated-window-material3:<version>")
++    implementation("dev.nucleusframework:nucleus.window-material3:<version>")
+ }
+```
+
+Une application qui ne dépend que de `nucleus-application` reçoit `window-runtime` et `window-core`
+de façon transitive et n'a rien à renommer. Renommez aussi les modules dans les catalogues de
+versions, les verrous de dépendances, les règles `exclude(module = …)` et la configuration GraalVM
+ou ProGuard.
+
 ## Supprimer la sélection du backend
 
 Tao est le seul runtime de fenêtres de 3.0, et `nucleus-application` l'apporte avec lui.
 
 1. Retirez `decorated-window-jbr`, `decorated-window-jni`, `decorated-window-awt` et
-   `decorated-window-tao` des dépendances de chaque module.
+   `decorated-window-tao` (devenu `window-runtime`) des dépendances de chaque module.
 2. Retirez l'argument `backend` et l'import de `NucleusBackend`. Supprimez les lectures de
    `LocalNucleusBackend` et de `NucleusApplicationScope.backend`, et gardez la branche Tao du code
    propre à un backend :
@@ -108,7 +170,7 @@ Nucleus 3.0 ne crée jamais de fenêtre AWT : `Window`, `DialogWindow` et `Tray`
 | --- | --- |
 | `Window(…)` | `DecoratedWindow(…)`, ou `HostedWindow(…)` dans une bibliothèque |
 | `DialogWindow(…)` | `DecoratedDialog(…)`, ou `HostedDialog(…)` dans une bibliothèque |
-| `Tray(…)` de `androidx.compose.ui.window` | `Tray(…)` de [ComposeNativeTray](/docs/os/tray) |
+| `Tray(…)` de `androidx.compose.ui.window` | `Tray(…)` du [module `tray` de Nucleus](/docs/os/tray) |
 | `SwingPanel`, `Canvas` AWT | [`NativeView`](/docs/native-content/native-views) |
 | `JFileChooser`, `java.awt.FileDialog` | [FileKit](/docs/os/file-dialogs) |
 | `window.window` (`ComposeWindow`) | `nucleusWindow` et `LocalNucleusWindow` |
@@ -117,8 +179,8 @@ Nucleus 3.0 ne crée jamais de fenêtre AWT : `Window`, `DialogWindow` et `Tray`
 `HostedWindow` et `HostedDialog` prennent le toolkit fourni par l'application : une bibliothèque
 n'impose donc pas d'apparence.
 
-Pour le tray, ajoutez `dev.nucleusframework:composenativetray:<version>` et importez
-`dev.nucleusframework.composenativetray.tray.api.Tray`. Son API diffère du `Tray` de Compose :
+Pour le tray, ajoutez `dev.nucleusframework:nucleus.tray:<version>` et importez
+`dev.nucleusframework.tray.Tray`. Son API diffère du `Tray` de Compose :
 portez le menu avec le [DSL de menu du tray](/docs/os/tray/menu).
 
 <Callout type="info">
@@ -127,15 +189,69 @@ Les classes AWT qui n'ont pas besoin de fenêtre continuent de fonctionner : `Bu
 d'événements AWT ne fonctionnent pas.
 </Callout>
 
+## Passer le tray aux modules tray de Nucleus
+
+ComposeNativeTray vit désormais dans Nucleus, en deux modules qui partagent la version de Nucleus :
+
+- `tray` (`dev.nucleusframework:nucleus.tray`) : l'icône, le menu natif et les composables
+  `Tray(…)`. Il n'a besoin d'aucun runtime de fenêtres : un démon ou une application sans fenêtre
+  peut l'utiliser.
+- `tray-app` (`dev.nucleusframework:nucleus.tray-app`) : `TrayApp`, l'icône qui ouvre et ferme un
+  popup ancré à elle. Il apporte `tray` et `nucleus-application`.
+
+1. Remplacez la dépendance :
+
+   ```diff title="build.gradle.kts"
+    dependencies {
+   -    implementation("dev.nucleusframework:composenativetray:<tray-version>")
+   -    implementation("dev.nucleusframework:composenativetray-app:<tray-version>")
+   +    implementation("dev.nucleusframework:nucleus.tray:<version>")
+   +    // Seulement si vous utilisez TrayApp
+   +    implementation("dev.nucleusframework:nucleus.tray-app:<version>")
+    }
+   ```
+
+2. Remplacez les imports. Les segments `.api` disparaissent et `trayapp` devient `tray.app` :
+
+   | ComposeNativeTray | Nucleus 3.0 |
+   | --- | --- |
+   | `dev.nucleusframework.composenativetray.tray.api.Tray` | `dev.nucleusframework.tray.Tray` |
+   | `dev.nucleusframework.composenativetray.menu.api.*` (`Key`, `KeyShortcut`) | `dev.nucleusframework.tray.menu.*` |
+   | `dev.nucleusframework.composenativetray.trayapp.*` (`TrayApp`, `rememberTrayAppState`) | `dev.nucleusframework.tray.app.*` |
+
+   ```diff
+   -import dev.nucleusframework.composenativetray.tray.api.Tray
+   -import dev.nucleusframework.composenativetray.trayapp.TrayApp
+   +import dev.nucleusframework.tray.Tray
+   +import dev.nucleusframework.tray.app.TrayApp
+   ```
+
+3. Vérifiez les libellés du menu. Ils s'affichent tels quels : `&` (Windows) et `_` (Linux) ne sont
+   plus avalés comme mnémoniques, et un libellé `-` est un élément ordinaire. Utilisez `Divider()`
+   pour les séparateurs.
+
+Sous GNOME, l'extension AppIndicator ouvre le menu sur un simple clic et appelle l'action principale
+sur un double clic : un popup `TrayApp` s'y ouvre donc sur un double clic. Voir
+[Zone de notification](/docs/os/tray).
+
 ## Passer l'état de fenêtre au package v2 de Nucleus
 
-L'API de fenêtres v2 de Compose 1.12 dépend d'AWT : Nucleus en livre une copie aux mêmes membres.
+L'API de fenêtres v2 de Compose 1.13 dépend d'AWT : Nucleus en livre une copie aux mêmes membres.
 Changez l'import de `rememberWindowState`, `WindowState`, `DialogState`, `Screen`, des fournisseurs
 de géométrie et des fabriques `remember*` :
 
 ```diff
 -import androidx.compose.ui.window.v2.rememberWindowState
 +import dev.nucleusframework.window.tao.v2.rememberWindowState
+```
+
+Compose 1.13 a renommé deux fournisseurs de position, et Nucleus suit :
+
+```diff
+-positionProvider = WindowPositionProvider.CenteredOnScreen,
++positionProvider = WindowPositionProvider.CenteredInScreenBounds,
+-positionProvider = WindowPositionProvider.AlignedToScreen(Alignment.TopEnd),
++positionProvider = WindowPositionProvider.AlignedToScreenAvailableBounds(Alignment.TopEnd),
 ```
 
 Le `androidx.compose.ui.window.WindowState` v1 continue de fonctionner. Voir
@@ -228,7 +344,7 @@ Swing. Voir [Threading](/docs/concepts/threading).
 ### Gérer les événements de pincement et de pan
 
 Un pincement au trackpad ou Ctrl+molette arrive en `ScaleStart` / `ScaleChange` / `ScaleEnd`, que
-`detectTransformGestures` ne voit pas en Compose 1.12 : utilisez `Modifier.transformable`. Sous
+`detectTransformGestures` ne voit pas : utilisez `Modifier.transformable`. Sous
 macOS et sur un pavé tactile de précision Windows, le défilement arrive en `PanStart` / `PanMove` /
 `PanEnd`. `Modifier.scrollable`
 le gère, mais un gestionnaire `Scroll` personnalisé doit aussi gérer Pan :
@@ -367,6 +483,7 @@ Lancez l'application, puis testez chaque intégration qui dépendait d'AWT :
 ## Et ensuite
 
 - [Fenêtres](/docs/windows) : `nucleusApplication` et `DecoratedWindow` en 3.0.
+- [Zone de notification](/docs/os/tray) : les modules `tray` et `tray-app`.
 - [État de fenêtre](/docs/windows/window-state) : l'API de fenêtres v2 sans AWT.
 - [Fenêtres d'outils](/docs/tool-windows) : satellites, dock et onglets.
 - [Migrer avec un agent IA](/docs/migrate/ai-agent) : laissez un agent appliquer cette liste.

@@ -9,19 +9,21 @@ import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
 `Tray` dessine une icône de zone de notification et son menu natif depuis Compose sur macOS,
 Windows et Linux. L'icône et le menu se mettent à jour quand l'état qu'ils lisent change.
 
-<Callout type="info" title="Dépôt séparé">
-La zone de notification est publiée depuis [`NucleusFramework/ComposeNativeTray`](https://github.com/NucleusFramework/ComposeNativeTray)
-avec sa propre version. Ajoutez `dev.nucleusframework:composenativetray` pour `Tray` et le DSL
-du menu, et `dev.nucleusframework:composenativetray-app` pour les
-[applications de zone de notification](/docs/os/tray/tray-app).
+## Ajouter la dépendance
 
-<Version module="tray" />
-</Callout>
+```kotlin title="build.gradle.kts"
+implementation("dev.nucleusframework:nucleus.tray:<version>")
+```
+
+`tray` contient `Tray` et le [DSL du menu](/docs/os/tray/menu). Il n'a besoin d'aucun backend de
+fenêtres et ne dépend pas de `nucleus-application` : un démon ou une application sans fenêtre
+Nucleus peut l'utiliser. Pour une popup ancrée à l'icône, ajoutez plutôt
+[`tray-app`](/docs/os/tray/tray-app).
 
 ## Ajouter une icône
 
 ```kotlin
-import dev.nucleusframework.composenativetray.tray.api.Tray
+import dev.nucleusframework.tray.Tray
 
 fun main() = nucleusApplication {
     Tray(
@@ -42,8 +44,9 @@ pour la masquer. Passez `menuContent = null` pour une icône sans menu.
 
 <Callout type="warn" title="Modifié en 3.0">
 Le `androidx.compose.ui.window.Tray` de Compose Desktop repose sur AWT et ne fonctionne pas sous
-`nucleusApplication`. Utilisez `dev.nucleusframework.composenativetray.tray.api.Tray`. Voir
-[Migrer depuis 2.x](/docs/migrate/from-2.x).
+`nucleusApplication`. Utilisez `dev.nucleusframework.tray.Tray`. La zone de notification était
+livrée par la bibliothèque séparée `composenativetray` ; elle fait désormais partie de Nucleus et
+partage sa version. Voir [Migrer depuis 2.x](/docs/migrate/from-2.x).
 </Callout>
 
 ![Une icône de la barre d’état et son menu dans la barre de menus macOS](/assets/docs/os/tray-menu-macos.png)
@@ -53,6 +56,9 @@ Le `androidx.compose.ui.window.Tray` de Compose Desktop repose sur AWT et ne fon
 `primaryAction` s'exécute sur un clic gauche sur macOS et Windows. Sous Linux, KDE le déclenche
 sur un simple clic et GNOME sur un double clic. Sans `primaryAction`, un clic ouvre le menu.
 `onMenuOpened` s'exécute à chaque ouverture du menu : vous pouvez rafraîchir les données avant.
+
+Les deux callbacks exécutent toujours les dernières lambdas passées : elles voient l'état courant.
+Une nouvelle lambda à chaque recomposition ne reconstruit pas l'icône.
 
 ## Définir l'icône
 
@@ -82,15 +88,28 @@ Tray(
 <Accordions>
 <Accordion title="En coulisses">
 
-- Compose rend l'icône hors écran quand son état change et transmet les pixels à l'API native de
-  la zone de notification. La bibliothèque enregistre les éléments du menu pendant la composition
-  et reconstruit le menu natif quand ils changent. Elle n'utilise pas AWT.
+- Compose rend l'icône hors écran quand son état change et l'écrit dans un fichier pour l'API
+  native de la zone de notification. Des rendus identiques partagent un fichier, et le cache garde
+  au plus 64 fichiers. Augmentez la limite avec `-Dnucleus.tray.iconCacheSize=<n>`.
+- La bibliothèque enregistre les éléments du menu pendant la composition et reconstruit le menu
+  natif quand ils changent. Un changement qui garde la même icône saute le rendu. Elle n'utilise
+  pas AWT.
 - macOS utilise un `NSStatusItem`, avec les variantes claire et sombre d'un vecteur sans teinte
   rendues à l'avance. Windows utilise `Shell_NotifyIcon`. Linux utilise un StatusNotifierItem avec
   un menu DBusMenu.
 
 </Accordion>
 </Accordions>
+
+## Notes
+
+- Chaque `Tray` est indépendant : plusieurs icônes peuvent coexister dans une application, et en
+  supprimer une ne touche ni les autres ni leurs menus.
+- Sous GNOME, l'extension AppIndicator ouvre le menu sur un simple clic et appelle
+  `primaryAction` sur un double clic. Sans menu, un simple clic ne fait rien.
+- Sous Linux, l'icône s'enregistre comme StatusNotifierItem. Quand son nom de bus habituel est
+  pris, ce qui peut arriver dans un bac à sable Flatpak, elle s'enregistre sous le nom unique de
+  sa connexion.
 
 ## Et ensuite
 

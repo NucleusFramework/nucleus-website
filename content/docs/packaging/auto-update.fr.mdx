@@ -154,6 +154,28 @@ Après `installAndRestart` ou `installAndQuit`, au lancement suivant, `wasJustUp
 `true` et `consumeUpdateEvent()` renvoie un `UpdateEvent(previousVersion, newVersion, updateLevel)`
 pour un écran « Nouveautés ».
 
+### Détecter une installation échouée sur Linux
+
+Une installation DEB ou RPM s'exécute après la fermeture de l'application, et l'application se
+relance qu'elle ait réussi ou non. Au démarrage, `consumeInstallFailure()` renvoie l'échec de la
+dernière installation, puis l'efface :
+
+```kotlin
+updater.consumeInstallFailure()?.let { failure ->
+    showError("Update to ${failure.version} failed (${failure.exitCode}): ${failure.output}")
+}
+```
+
+- `version` est la version que l'installation visait, `null` si elle est inconnue.
+- `exitCode` est le code de sortie de l'installeur. Pour `pkexec`, `126` signifie que
+  l'utilisateur a fermé la demande de mot de passe.
+- `output` contient la fin de la sortie de l'installeur, là où se trouve son message d'erreur. La
+  sortie complète reste dans `nucleus-install.log`, dans le répertoire de données de
+  l'application, jusqu'à l'installation suivante.
+
+Un échec n'est signalé que tant que l'application tourne encore dans la version qui a tenté
+l'installation. Les autres formats renvoient `null`.
+
 ## Configurer les réseaux d'entreprise
 
 Derrière un proxy avec une autorité racine privée, le `HttpClient` du JDK échoue à la poignée de
@@ -199,6 +221,9 @@ journalise la raison et revient à la demande de mot de passe.
   la fermeture de l'application.
 - Le script de mise à jour DEB et RPM passe chaque chemin en littéral entre apostrophes, car le nom
   du package vient du manifeste.
+- Après une installation DEB ou RPM, le script relance l'application depuis son propre répertoire,
+  sinon `$HOME`, sinon `/`, pour qu'un répertoire de travail supprimé depuis le lancement
+  n'empêche pas la relance.
 - Les mises à jour Linux silencieuses passent par un helper appartenant à root,
   `/opt/<App>/nucleus-update-helper`, qui vérifie la signature `.asc` avec votre clé publique
   livrée avant de lancer `dpkg -i` ou `rpm -U`.
@@ -218,6 +243,7 @@ journalise la raison et revient à la demande de mot de passe.
 - `fun installAndQuit(installerFile: File)` : installe en silence et quitte sans relancer.
 - `fun isUpdateSupported(): Boolean` : indique si l'installation courante peut se mettre à jour.
 - `fun wasJustUpdated(): Boolean`, `fun consumeUpdateEvent(): UpdateEvent?`
+- `fun consumeInstallFailure(): InstallFailure?` : l'installation DEB ou RPM échouée, sous forme d'`InstallFailure(version, exitCode, output)`, ou `null`.
 - `val currentVersion: String`
 
 ### Types de résultat et de niveau

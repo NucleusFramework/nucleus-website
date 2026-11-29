@@ -151,6 +151,45 @@ La composition IME arrive dans les champs de texte Compose sous forme de preedit
 plateformes, et la fenêtre de candidats suit le curseur. Les touches que l'IME consomme
 n'atteignent pas le champ de texte.
 
+## View models et cycle de vie
+
+Chaque fenêtre et chaque dialogue a son propre store de view models, son cycle de vie et son
+registre d'état sauvegardé. Dans son contenu, `LocalViewModelStoreOwner`, `LocalLifecycleOwner`
+et `LocalSavedStateRegistryOwner` désignent cette fenêtre. `viewModel { }` (de
+`org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose`) renvoie une instance par fenêtre,
+et les view models de la fenêtre sont libérés à sa fermeture.
+
+```kotlin
+fun main() = nucleusApplication {
+    for (document in documents) {
+        key(document.id) {
+            DecoratedWindow(onCloseRequest = { close(document) }) {
+                val editor = viewModel { EditorViewModel(document) } // un par fenêtre
+                Editor(editor)
+            }
+        }
+    }
+}
+```
+
+Le cycle de vie de la fenêtre suit son état :
+
+| Fenêtre | État du cycle de vie |
+| --- | --- |
+| Pas encore affichée, ou réduite | `CREATED` |
+| Visible, sans le focus | `STARTED` |
+| Avec le focus | `RESUMED` |
+| En cours de fermeture, contenu encore composé | `CREATED` : vos observateurs reçoivent `ON_PAUSE` et `ON_STOP` |
+| Fermée | `DESTROYED`, et ses view models sont libérés |
+
+- Les popups utilisent le cycle de vie et le store de la fenêtre qui les ouvre.
+- Un `SavedStateHandle` vit en mémoire seulement : il ne survit pas à un redémarrage de
+  l'application.
+- Sous Wayland natif, l'application ne peut pas savoir que le compositeur a réduit une fenêtre :
+  elle reste `STARTED` ou `RESUMED`. Seul le changement de focus est vu.
+- Un satellite ou un onglet garde ses propres view models quand il change de fenêtre. Voir
+  [Fenêtres d'outils](/docs/tool-windows#principes-communs).
+
 ## Gérer les exceptions non interceptées
 
 Une exception qui s'échappe d'un événement de fenêtre est fatale : Nucleus la journalise, affiche

@@ -27,11 +27,10 @@ val target = remember {
 Box(Modifier.fillMaxSize().dragAndDropTarget(shouldStartDragAndDrop = { true }, target = target))
 ```
 
-Renvoyez `true` depuis `onDrop` pour accepter les données. `DataFlavor.stringFlavor` renvoie les
-mêmes chemins, séparés par des retours à la ligne.
+Renvoyez `true` depuis `onDrop` pour accepter les données.
 
-- Les dépôts entrants ne transportent que des fichiers. Le texte, le HTML et les URL ne sont pas
-  transmis.
+- Sous macOS, les dépôts entrants ne transportent que des fichiers. Windows et Linux transmettent
+  aussi le texte et les URL déposés. Le HTML n'est pas transmis.
 - La liste est disponible pendant le survol : `shouldStartDragAndDrop`, `onEntered` et `onMoved`
   peuvent accepter ou refuser un glisser selon ses chemins ou ses extensions. `onDrop` lit le
   contenu réellement déposé.
@@ -39,6 +38,42 @@ mêmes chemins, séparés par des retours à la ligne.
   vide et la fenêtre propose une copie ; l'acceptation se décide à l'arrivée des chemins, ou au
   dépôt si l'utilisateur relâche avant.
 - Les popups [`TrayApp`](/docs/os/tray/tray-app) acceptent les dépôts par le même modifier.
+
+## Recevoir du texte et des liens déposés
+
+Sous Windows et Linux, une fenêtre accepte le texte brut et les liens, par exemple un lien ou une
+image glissés depuis un navigateur. Lisez-les via `event.taoPayload`
+(`dev.nucleusframework.window.tao`) :
+
+```kotlin
+override fun onDrop(event: DragAndDropEvent): Boolean {
+    val payload = event.taoPayload ?: return false
+    val link = payload.uris.firstOrNull()
+    val text = payload.text
+    val files = payload.files
+    // …
+    return true
+}
+```
+
+| Propriété | Contient |
+| --- | --- |
+| `files` | Les chemins absolus des fichiers glissés |
+| `text` | Le texte brut proposé par la source, ou `null` |
+| `uris` | Les URI qui ne sont pas des fichiers, comme un lien. Les fichiers n'y sont jamais répétés |
+
+`taoPayload` vaut `null` pour un événement qui ne vient pas d'une fenêtre Nucleus. Les mêmes
+données sont dans `event.awtTransferable` :
+
+| Flavor | Renvoie |
+| --- | --- |
+| `DataFlavor.javaFileListFlavor` | Les fichiers |
+| `DataFlavor.stringFlavor` | Le texte, sinon les URI, sinon les chemins des fichiers, un par ligne |
+| `text/uri-list` | Les URI, une par ligne |
+| `application/x-java-url` | La première URI, en `java.net.URL` |
+
+Les événements de survol portent ce que la plateforme a pu lire avant le dépôt. L'événement de
+dépôt porte toujours le contenu complet.
 
 ## Faire glisser des données hors de la fenêtre
 

@@ -148,6 +148,26 @@ After `installAndRestart` or `installAndQuit`, the next launch sees `wasJustUpda
 `true`, and `consumeUpdateEvent()` returns an `UpdateEvent(previousVersion, newVersion, updateLevel)`
 for a "What's new" screen.
 
+### Detect a failed install on Linux
+
+A DEB or RPM install runs after the app exits, and the app relaunches whether it succeeded or not.
+At startup, `consumeInstallFailure()` returns the failure of the last install, then clears it:
+
+```kotlin
+updater.consumeInstallFailure()?.let { failure ->
+    showError("Update to ${failure.version} failed (${failure.exitCode}): ${failure.output}")
+}
+```
+
+- `version` is the version the install tried to reach, `null` when unknown.
+- `exitCode` is the installer's exit status. For `pkexec`, `126` means the user dismissed the
+  password prompt.
+- `output` holds the end of the installer's output, where its error message is. The full output
+  stays in `nucleus-install.log` in the application data directory until the next install.
+
+A failure is reported only while the app still runs the version that attempted the install. Other
+formats return `null`.
+
 ## Configure enterprise networks
 
 Behind a proxy with a private root CA, the JDK `HttpClient` fails the TLS handshake. Add
@@ -191,6 +211,8 @@ logs why and falls back to the password prompt.
   manifest. On Windows it runs NSIS with `/S` and MSI with `msiexec /passive` after the app exits.
 - The DEB and RPM update script passes every path as a single-quoted literal, since the package
   name comes from the manifest.
+- After a DEB or RPM install, the script relaunches the app from the app's own directory, else
+  `$HOME`, else `/`, so a working directory deleted since launch does not stop the relaunch.
 - Silent Linux updates go through a root-owned `/opt/<App>/nucleus-update-helper` that verifies the
   detached `.asc` against your bundled public key before it runs `dpkg -i` or `rpm -U`.
 
@@ -209,6 +231,7 @@ logs why and falls back to the password prompt.
 - `fun installAndQuit(installerFile: File)`: installs silently and exits without relaunching.
 - `fun isUpdateSupported(): Boolean`: whether the current install can update itself.
 - `fun wasJustUpdated(): Boolean`, `fun consumeUpdateEvent(): UpdateEvent?`
+- `fun consumeInstallFailure(): InstallFailure?`: the failed DEB or RPM install, as `InstallFailure(version, exitCode, output)`, or `null`.
 - `val currentVersion: String`
 
 ### Result and level types

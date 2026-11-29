@@ -33,7 +33,7 @@ SystemInfo.batteryInfo()?.let { battery ->
 ```
 
 - Chaque appel lit les valeurs courantes et rend la main ; rien n'interroge ni ne met en cache en
-  arrière-plan, sauf `connectivityFlow()` et `renderTier()`. Pour rafraîchir un affichage, rappelez la méthode à votre rythme, hors du thread
+  arrière-plan, sauf `connectivityFlow()`, `disksFlow()` et `renderTier()`. Pour rafraîchir un affichage, rappelez la méthode à votre rythme, hors du thread
   UI pour les plus coûteuses.
 - Une valeur que la machine ne peut pas fournir revient en `null` (valeurs simples) ou en liste
   vide. Aucun appel ne lève d'exception.
@@ -76,6 +76,68 @@ déconnexion.
 | macOS | `NWPathMonitor` ; facturé à l'usage signifie un chemin coûteux (cellulaire, partage de connexion) ou le mode données réduites | Seulement `FULL`, `NONE` et `UNKNOWN` : ni portail captif ni accès limité |
 | Linux | Le `NetworkMonitor` de xdg-desktop-portal, sinon NetworkManager sur le bus système | Aucun des deux : un seul état `UNKNOWN` |
 
+## Suivre les disques
+
+`disksFlow()` émet les volumes courants, puis la nouvelle liste à chaque montage, démontage ou
+remontage d'un volume. L'OS signale le changement, rien n'est interrogé en boucle. Tous les
+collecteurs partagent un seul moniteur natif, comme pour `connectivityFlow()`. Les rafales de
+changements sont regroupées, et un simple changement d'espace libre n'est pas émis.
+
+```kotlin
+SystemInfo.disksFlow().collect { disks ->
+    externalDrives = disks.filter { it.connection == DiskConnection.EXTERNAL }
+}
+```
+
+`connection` indique comment le stockage est raccordé. Préférez-le à `isRemovable`, qui vaut aussi
+`true` pour les lecteurs de cartes et les lecteurs optiques :
+
+| Connexion | Signification |
+| --- | --- |
+| `INTERNAL` | Intégré à la machine : SATA, NVMe, eMMC |
+| `EXTERNAL` | Un port ou un emplacement enfichable à chaud : USB, Thunderbolt / USB4, FireWire, cartes SD |
+| `NETWORK` | Un système de fichiers réseau : NFS, SMB / CIFS, SSHFS, WebDAV |
+| `VIRTUAL` | Adossé à un fichier ou à la mémoire : images disque, périphériques loop, VHD, disques RAM |
+| `UNKNOWN` | La plateforme ne sait pas le dire |
+
+`volumeId` retrouve un volume après un changement de lettre de lecteur ou de point de montage. Il
+contient l'UUID ou le numéro de série du système de fichiers pour un volume local, la source du
+montage pour un volume réseau, et `null` quand le volume n'en a pas. Il est stable sur une même
+machine ; le même disque peut renvoyer un autre identifiant sur un autre OS.
+
+| OS | Source |
+| --- | --- |
+| Linux | `/proc/self/mountinfo` |
+| Windows | `WM_DEVICECHANGE` et l'interface de périphérique des volumes |
+| macOS | DiskArbitration |
+
+### Refuser une éjection
+
+`onEjectRequest { … }` consulte votre handler avant l'éjection d'un volume, pour que vous puissiez
+fermer les fichiers que vous y gardez ouverts. Renvoyez `true` pour laisser l'éjection se faire,
+`false` pour la refuser : l'OS indique alors à l'utilisateur que le volume est utilisé.
+
+```kotlin
+val registration = SystemInfo.onEjectRequest { disk ->
+    if (library.isOpenOn(disk.mountPoint)) library.close()
+    true
+}
+
+// Plus tard, pour retirer le handler
+registration.close()
+```
+
+- Le handler s'exécute sur un thread d'arrière-plan et doit répondre en moins de 3 secondes. Un
+  handler plus lent, ou qui lève une exception, laisse l'éjection se faire.
+- Avec plusieurs handlers, le moindre refus l'emporte.
+- Windows demande pour une éjection depuis l'Explorateur ou « Retirer le périphérique en toute
+  sécurité » d'un disque amovible ou externe. macOS demande pour un démontage ou une éjection via
+  le Finder, `diskutil` ou DiskArbitration.
+- Les démontages forcés, un disque débranché sans éjection et un `umount` direct ne sont jamais
+  soumis au handler. Sous Windows, cela inclut le détachement d'une image disque (ISO, VHD).
+- Linux n'a pas ce mécanisme : le handler n'est jamais appelé. Collectez `disksFlow()` pour réagir
+  après coup.
+
 ## Détecter un GPU faible
 
 `renderTier()` sonde le périphérique de rendu par défaut une seule fois et met la réponse en
@@ -107,7 +169,9 @@ adaptateurs logiciels.
 | `osInfo()` | `OsInfo?` : `name`, `osVersion`, `longOsVersion`, `kernelVersion`, `distributionId`, `hostName`, `cpuArch`, `uptime`, `bootTime` |
 | `cpuInfo()` | `CpuGlobalInfo?` : `globalCpuUsage`, `physicalCoreCount`, `cpus` (un `CpuInfo` par cœur logique : `name`, `vendorId`, `brand`, `frequency`, `cpuUsage`) |
 | `memoryInfo()` | `MemoryInfo?` : `totalMemory`, `freeMemory`, `availableMemory`, `usedMemory`, `totalSwap`, `freeSwap`, `usedSwap`, en octets |
-| `disks()` | `List<DiskInfo>` : `name`, `fileSystem`, `mountPoint`, `totalSpace`, `availableSpace`, `kind`, `isRemovable`, `isReadOnly` |
+| `disks()` | `List<DiskInfo>` : `name`, `fileSystem`, `mountPoint`, `totalSpace`, `availableSpace`, `kind`, `isRemovable`, `isReadOnly`, `volumeId`, `connection` (`DiskConnection`) |
+| `disksFlow()` | `Flow<List<DiskInfo>>` : les volumes courants, puis la nouvelle liste à chaque changement de montage |
+| `onEjectRequest(handler: (DiskInfo) -> Boolean)` | `AutoCloseable` : fermez-le pour retirer le handler |
 | `gpus()` | `List<GpuInfo>` : nom, identifiants fabricant et appareil, mémoire vidéo et, quand le pilote les fournit, `driverVersion`, `temperature`, `gpuUsage`, fréquences, vitesse du ventilateur, consommation |
 | `batteryInfo()` | `BatteryInfo?` : `stateOfCharge` (`0.0..1.0`), `state` (`Charging`, `Discharging`, `Full`, `Unknown`), `isPluggedIn`, capacités, `cycleCount`, `health`, estimations de durée, identité de l'appareil. `null` sans batterie |
 | `networks()` | `List<NetworkInterfaceInfo>` |

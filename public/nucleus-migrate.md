@@ -34,7 +34,7 @@ You are performing an interactive migration to Nucleus 3.0: **detect → intervi
 
 Live docs: https://nucleusframework.dev (full text: https://nucleusframework.dev/llms-full.txt). Official build-migration guide: https://nucleusframework.dev/en/docs/migrate/from-jb-compose. Upgrade guide from 2.x: https://nucleusframework.dev/en/docs/migrate/from-2.x
 
-Nucleus 3.0 has one window backend, Tao. `nucleus-application` depends on `decorated-window-tao` through `api`, so there is no backend to choose. Compose Desktop's AWT `Window`, `Dialog` and `Tray` are unsupported. Never offer an AWT, JBR or JNI window backend, `NucleusBackend`, or a `backend =` argument: 3.0 removed them.
+Nucleus 3.0 has one window backend, Tao. `nucleus-application` depends on `window-runtime` through `api`, so there is no backend to choose. Compose Desktop's AWT `Window`, `Dialog` and `Tray` are unsupported. Never offer an AWT, JBR or JNI window backend, `NucleusBackend`, or a `backend =` argument: 3.0 removed them.
 
 ### Phase 1 — Scan
 
@@ -83,7 +83,7 @@ Produce a short numbered plan from the answers (only the selected phases), show 
 
 **Ordering (skip unselected):**
 
-1. **Prerequisites**: Gradle wrapper 9.0+, Kotlin 2.4.20+, Compose Multiplatform 1.12.1, consistent `jvmToolchain(N)` across ALL modules (KMP especially). Skip Node.js: the plugin downloads it for installer packaging.
+1. **Prerequisites**: Gradle wrapper 9.0+, Kotlin 2.4.21+, Compose Multiplatform 1.13.0+, consistent `jvmToolchain(N)` across ALL modules (KMP especially). Skip Node.js: the plugin downloads it for installer packaging.
 2. **Gradle migration** (Gradle reference): add plugin, swap `compose.desktop.application {}` → `nucleus.application {}` (they cannot coexist), swap DSL imports, add runtime deps.
    *Checkpoint*: `./gradlew tasks --group nucleus` lists tasks; `./gradlew run` still launches the unmodified app.
 3. **Window shell** (Window shell reference): main() → `nucleusApplication {}` + `[Material|Jewel]DecoratedWindow`, title bar, theme-wraps-window inversion, secondary windows via `HostedWindow`/scope pattern.
@@ -190,7 +190,7 @@ SOURCE_PATTERNS = [
     ("feature", "screen_wake", r"SetThreadExecutionState|caffeinate|IOPMAssertionCreate|keep.?awake", "Hand-rolled screen-awake / power management"),
     ("feature", "deep_link_custom", r"CFBundleURLTypes|x-scheme-handler|registerUriScheme", "Custom deep-link / URI-scheme registration"),
     # --- Precursor libraries (source-level imports) ---
-    ("deps", "kdroid_tray_src", r"io\.github\.kdroidfilter\.composenativetray|com\.kdroid\.composetray", "kdroid tray lib imports (→ dev.nucleusframework:composenativetray)"),
+    ("deps", "kdroid_tray_src", r"io\.github\.kdroidfilter\.composenativetray|com\.kdroid\.composetray", "kdroid tray lib imports (→ dev.nucleusframework:nucleus.tray, package dev.nucleusframework.tray)"),
     ("deps", "kdroid_platformtools_src", r"io\.github\.kdroidfilter\.platformtools", "kdroid platformtools imports (→ Nucleus modules)"),
     ("deps", "nucleus_1x_src", r"io\.github\.kdroidfilter\.nucleus", "Nucleus 1.x imports (→ dev.nucleusframework namespace)"),
     # --- Nucleus 2.x APIs removed or changed in 3.0 ---
@@ -216,6 +216,10 @@ BUILD_PATTERNS = [
     ("build", "nucleus_plugin", r"dev\.nucleusframework", "Nucleus already present (check the version: 2.x means upgrade mode)"),
     ("nucleus2x", "nucleus_2x_version", r"nucleus[\w-]*\s*=\s*\"2\.\d|dev\.nucleusframework\"\)\s*version\s*\"2\.\d|dev\.nucleusframework:[\w.-]+:2\.\d", "Nucleus 2.x version pin (upgrade to 3.0)"),
     ("nucleus2x", "decorated_window_legacy", r"decorated-window-(awt|jbr|jni)", "decorated-window-awt/jbr/jni (deleted in 3.0)"),
+    ("nucleus2x", "decorated_window_renamed", r"decorated-window-(tao|core|jewel|material2|material3)", "decorated-window-* artifact (renamed window-* in 3.0)"),
+    ("nucleus2x", "composenativetray_3x", r"dev\.nucleusframework\.composenativetray|dev\.nucleusframework:composenativetray", "ComposeNativeTray (moved into Nucleus as nucleus.tray / nucleus.tray-app)"),
+    ("nucleus2x", "window_v2_providers", r"WindowPositionProvider\.(CenteredOnScreen|AlignedToScreen\b)", "v2 position providers renamed in Compose 1.13"),
+    ("nucleus2x", "compose_pre_113", r"org\.jetbrains\.compose\"\)?\s*version\s*\"1\.(?:[0-9]|1[0-2])\.", "Compose Multiplatform plugin older than 1.13 (Nucleus 3.0 requires 1.13)"),
     ("nucleus2x", "is_store_format", r"\bisStoreFormat\b", "TargetFormat.isStoreFormat (error in 3.0, use JvmApplicationDistributions.isSandboxed)"),
     ("build", "nucleus_1x_plugin", r"io\.github\.kdroidfilter\.nucleus", "Nucleus 1.x present (namespace migration needed)"),
     ("build", "hot_reload_plugin", r"org\.jetbrains\.compose\.hot-reload|hotRun", "Compose Hot Reload (compatible with Nucleus, mainClass is propagated)"),
@@ -447,12 +451,12 @@ if __name__ == "__main__":
 
 Use this checklist in 2.x → 3.0 mode. The full guide is https://nucleusframework.dev/en/docs/migrate/from-2.x: fetch it, and trust it over this list when they disagree. Scan keys appear in brackets. Apply an item only when a scan key or the code calls for it.
 
-3.0 deletes `decorated-window-awt`, `decorated-window-jbr` and `decorated-window-jni`. Tao drives every window, and `nucleus-application` pulls `decorated-window-tao` in through an `api` dependency.
+3.0 deletes `decorated-window-awt`, `decorated-window-jbr` and `decorated-window-jni`, and renames the rest of the family `window-*` (`decorated-window-tao` → `window-runtime`; Kotlin packages unchanged). Tao drives every window, and `nucleus-application` pulls `window-runtime` in through an `api` dependency. Nucleus 3.0 ships with, and requires, Compose Multiplatform 1.13. ComposeNativeTray moved into Nucleus as the `tray` / `tray-app` modules (package `dev.nucleusframework.tray`).
 
 ### Build
 
-1. Bump the plugin and every `dev.nucleusframework` coordinate to the 3.0 line `[nucleus_2x_version]`. Requirements: Kotlin 2.4.20+, Compose Multiplatform 1.12.1, Gradle 9.0+, JDK 17+.
-2. Remove `nucleus.decorated-window-awt`, `-jbr` and `-jni` `[decorated_window_legacy]`. Declare `nucleus.decorated-window-tao` in the app module even though `nucleus-application` brings it: the plugin adds `-XstartOnFirstThread` to macOS Hot Reload tasks only when it sees a declared dependency.
+1. Bump the plugin and every `dev.nucleusframework` coordinate to the 3.0 line `[nucleus_2x_version]`. Requirements: Kotlin 2.4.21+, Compose Multiplatform 1.13.0+ `[compose_pre_113]`, Gradle 9.0+, JDK 17+. Bump `org.jetbrains.compose` to 1.13.0 and remove `strictly` / `force` / BOM constraints that hold `org.jetbrains.compose.ui:ui-desktop` below 1.13: the plugin fails the build (`Nucleus requires Compose Multiplatform 1.13 or newer`). An older `org.jetbrains.compose` plugin only warns, but injects a Hot Reload agent Tao does not support. Jewel adapter: Jewel `0.43.0-263.8311.126`.
+2. Remove `nucleus.decorated-window-awt`, `-jbr` and `-jni` `[decorated_window_legacy]`. Rename the other window artifacts `[decorated_window_renamed]`: `nucleus.decorated-window-tao` → `nucleus.window-runtime`, `-core` / `-jewel` / `-material2` / `-material3` → `nucleus.window-core` / `-jewel` / `-material2` / `-material3` (also in version catalogs, locks, `exclude(module = …)`, GraalVM/ProGuard config). Only coordinates move; imports stay. Declare `nucleus.window-runtime` in the app module even though `nucleus-application` brings it: the plugin adds `-XstartOnFirstThread` to macOS Hot Reload tasks only when it sees a declared dependency.
 3. `macOS.appStore` and `TargetFormat.isStoreFormat` no longer compile `[macos_appstore_legacy]` `[is_store_format]`. Use `macOS { pkg { appStore = … } }` (default `true`, the App Store; `false` builds a Developer ID PKG) and `JvmApplicationDistributions.isSandboxed(format)`. 2.x ignored `macOS.appStore`, so ask the user which channel they ship before writing a value.
 4. jlink images no longer carry JRE fonts. If the app draws text through AWT or Swing, set `nativeDistributions { stripJreFonts = false }`.
 5. `nucleusOptimization = true` is opt-in. With its `lastJdk` knob on, the first packaging or `run` task downloads OpenJDK 27. Offer it; do not enable it silently.
@@ -460,9 +464,10 @@ Use this checklist in 2.x → 3.0 mode. The full guide is https://nucleusframewo
 ### Code
 
 6. Delete `backend = NucleusBackend.…` and every `NucleusBackend` / `LocalNucleusBackend` reference `[nucleus_backend]` `[backend_arg]`.
-7. Replace `window.unsafe.awtWindow` / `awtDialog` `[awt_window_handle]` with the `nucleusWindow` API, or `unsafe.taoWindow` for native handles. Replace Compose Desktop's `Window` / `Dialog` / `Tray` `[compose_window]` `[compose_tray]` with `DecoratedWindow`, `HostedWindow` / `HostedDialog` and `composenativetray`.
+7. Replace `window.unsafe.awtWindow` / `awtDialog` `[awt_window_handle]` with the `nucleusWindow` API, or `unsafe.taoWindow` for native handles. Replace Compose Desktop's `Window` / `Dialog` / `Tray` `[compose_window]` `[compose_tray]` with `DecoratedWindow`, `HostedWindow` / `HostedDialog` and the `tray` module (`dev.nucleusframework:nucleus.tray`).
+7b. ComposeNativeTray users `[composenativetray_3x]`: replace `dev.nucleusframework:composenativetray:<x>` with `dev.nucleusframework:nucleus.tray:<nucleus version>`, and `composenativetray-app` with `nucleus.tray-app` (`TrayApp`). Imports: `dev.nucleusframework.composenativetray.tray.api.Tray` → `dev.nucleusframework.tray.Tray`; `…composenativetray.menu.api.*` (`Key`, `KeyShortcut`) → `dev.nucleusframework.tray.menu.*`; `…composenativetray.trayapp.*` (`TrayApp`, `rememberTrayAppState`) → `dev.nucleusframework.tray.app.*`. Menu labels are now literal (`&` / `_` are not mnemonics, a `-` label is an item): use `Divider()` for separators. Under GNOME a `TrayApp` popup opens on double click.
 8. `MaterialDecoratedWindow` / `MaterialDecoratedDialog` (M2 and M3) and `JewelDecoratedWindow` / `JewelDecoratedDialog` lost their receiver-less AWT overloads. Call them on a `NucleusApplicationScope`, for example `LocalNucleusApplicationScope.current`.
-9. Window API v2: change `androidx.compose.ui.window.v2` imports to `dev.nucleusframework.window.tao.v2` `[compose_window_v2]`. Nucleus has no overloads for the Compose types.
+9. Window API v2: change `androidx.compose.ui.window.v2` imports to `dev.nucleusframework.window.tao.v2` `[compose_window_v2]`. Nucleus has no overloads for the Compose types. Compose 1.13 renamed two providers `[window_v2_providers]`: `WindowPositionProvider.CenteredOnScreen` → `CenteredInScreenBounds`, `AlignedToScreen(…)` → `AlignedToScreenAvailableBounds(…)`.
 10. `minimizable` and `maximizable` are new window parameters (default `true`). Custom `NucleusWindowHost` implementations must accept them.
 11. macOS trackpad scrolls now arrive as `PanStart` / `PanMove` / `PanEnd`; wheel notches stay `Scroll`. A handler that listens only for `PointerEventType.Scroll` `[pointer_scroll]` must handle Pan too, or the app sets `-Dnucleus.tao.trackpadPanEvents=false`.
 12. Pinch arrives as `PointerEventType.Scale*`, and `detectTransformGestures` does not see it `[detect_transform_gestures]`. Move that code to `Modifier.transformable` or a Scale listener.
@@ -499,7 +504,7 @@ Use this checklist in 2.x → 3.0 mode. The full guide is https://nucleusframewo
 
 ### Prerequisites
 
-JDK 17+ (25+ only for `enableAotCache`), Kotlin 2.4.20+, Compose Multiplatform 1.12.1 (1.11.x does not run), Gradle 9.0+. You do not install Node.js: the plugin downloads it into `~/.gradle/nucleus/nodejs` for the electron-builder formats. Pin the line with `nativeDistributions { nodejs { version = "22" } }`, or set `nodejs { autoDownload = false }` to use the `node` on `PATH`.
+JDK 17+ (25+ only for `enableAotCache`), Kotlin 2.4.21+, Compose Multiplatform 1.13.0+ (an older Compose fails the build), Gradle 9.0+. You do not install Node.js: the plugin downloads it into `~/.gradle/nucleus/nodejs` for the electron-builder formats. Pin the line with `nativeDistributions { nodejs { version = "22" } }`, or set `nodejs { autoDownload = false }` to use the `node` on `PATH`.
 
 ### Step 1 — Apply the plugin (keep the JetBrains Compose plugin)
 
@@ -507,9 +512,9 @@ Plugin id `dev.nucleusframework` resolves from the **Gradle Plugin Portal** (no 
 
 ```kotlin
 plugins {
-    kotlin("jvm") version "2.4.20"                      // or multiplatform
-    id("org.jetbrains.compose") version "1.12.1"        // KEEP — Hot Reload + IDE integration
-    id("org.jetbrains.kotlin.plugin.compose") version "2.4.20"
+    kotlin("jvm") version "2.4.21"                      // or multiplatform
+    id("org.jetbrains.compose") version "1.13.0"        // KEEP — Hot Reload + IDE integration
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
     id("dev.nucleusframework") version "<nucleus-version>"
 }
 
@@ -564,8 +569,8 @@ Same package change for `CompressionLevel`, `SigningAlgorithm` and all other DSL
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation("dev.nucleusframework:nucleus.nucleus-application:<v>")   // nucleusApplication {}
-    implementation("dev.nucleusframework:nucleus.decorated-window-tao:<v>")  // transitive via nucleus-application; declare it for macOS Hot Reload
-    // pick ONE style adapter: nucleus.decorated-window-material3 / -material2 / -jewel
+    implementation("dev.nucleusframework:nucleus.window-runtime:<v>")  // transitive via nucleus-application; declare it for macOS Hot Reload
+    // pick ONE style adapter: nucleus.window-material3 / -material2 / -jewel
     // opt-in per feature (see features.md): nucleus.core-runtime, nucleus.updater-runtime,
     // nucleus.notification-common, nucleus.taskbar-progress(-tao), nucleus.darkmode-detector,
     // nucleus.system-color, nucleus.aot-runtime, nucleus.native-http…
@@ -595,7 +600,7 @@ nucleus.application {
 }
 ```
 
-Hot Reload: `org.jetbrains.compose.hot-reload` keeps working. Nucleus forwards `mainClass` to `hotRun` and adds `-XstartOnFirstThread` to the Hot Reload tasks on macOS. It adds the flag only when the module *declares* `nucleus.decorated-window-tao`: the transitive copy from `nucleus-application` does not count, so keep the explicit dependency above.
+Hot Reload: `org.jetbrains.compose.hot-reload` keeps working. Nucleus forwards `mainClass` to `hotRun` and adds `-XstartOnFirstThread` to the Hot Reload tasks on macOS. It adds the flag only when the module *declares* `nucleus.window-runtime`: the transitive copy from `nucleus-application` does not count, so keep the explicit dependency above.
 
 Useful tasks after migration: `run`, `runDistributable`, `packageDistributionForCurrentOS`, `packageReleaseDistributionForCurrentOS`, `suggestRuntimeModules` (prints the `modules(...)` your app needs), `checkRuntime`, `notarizeDistributionForCurrentOS`.
 
@@ -630,21 +635,21 @@ fun main(args: Array<String>) = nucleusApplication(args) {
 - `initializeFileKit = true` calls `FileKit.init(NucleusApp.appId)` when FileKit is on the classpath and the app has not initialized it. Pass `false` to leave FileKit alone.
 - Cmd+Q and Dock → Quit call every window's `onCloseRequest`, so a handler that neither exits nor closes its window vetoes the quit.
 
-macOS: do **not** add `-XstartOnFirstThread` manually — the Tao layer dispatches to the AppKit main thread itself, and the flag would deadlock the AWT classes Compose touches. The plugin injects it only where needed (Hot Reload tasks), and only when the module declares `nucleus.decorated-window-tao`.
+macOS: do **not** add `-XstartOnFirstThread` manually — the Tao layer dispatches to the AppKit main thread itself, and the flag would deadlock the AWT classes Compose touches. The plugin injects it only where needed (Hot Reload tasks), and only when the module declares `nucleus.window-runtime`.
 
 ### DecoratedWindow parameters
 
 `onCloseRequest`, `state: WindowState = rememberWindowState()`, `visible`, `title`, `icon: Painter?`, `resizable`, `minimizable`, `maximizable` (both default `true`), `enabled` (Tao: applies at construction only), `focusable`, `alwaysOnTop`, `undecorated` (Tao only), `popupFor` (Linux subsurface overlay), `nativePopupLayers` (Compose Popups as real native panels), `nativeContextMenu`, `hiddenFromDock`, `minimumSize: DpSize?`, `onPreviewKeyEvent`, `onKeyEvent`, `content: @Composable NucleusDecoratedWindowScope.() -> Unit`.
 
-Compose's `WindowState` keeps working, including `placement = WindowPlacement.Fullscreen/Maximized`. For Compose 1.12's window API v2, import `dev.nucleusframework.window.tao.v2.WindowState` / `rememberWindowState`: Nucleus has no overloads for the `androidx.compose.ui.window.v2` types. Window handle: `nucleusWindow` in scope (or `LocalNucleusWindow`) — `isFocused/isMinimized/isMaximized/isFullscreen`, `focusFlow: StateFlow<Boolean>`, `setFullscreen()`, `setMinimumSize()`, `setIcon()`, `close()`, escape hatch `unsafe.taoWindow?.nativeHandle` (HWND/NSWindow for launcher APIs).
+Compose's `WindowState` keeps working, including `placement = WindowPlacement.Fullscreen/Maximized`. For Compose 1.13's window API v2, import `dev.nucleusframework.window.tao.v2.WindowState` / `rememberWindowState`: Nucleus has no overloads for the `androidx.compose.ui.window.v2` types. Window handle: `nucleusWindow` in scope (or `LocalNucleusWindow`) — `isFocused/isMinimized/isMaximized/isFullscreen`, `focusFlow: StateFlow<Boolean>`, `setFullscreen()`, `setMinimumSize()`, `setIcon()`, `close()`, escape hatch `unsafe.taoWindow?.nativeHandle` (HWND/NSWindow for launcher APIs).
 
 ### Design system integration (pick ONE)
 
 | App uses | Module | Window / title bar |
 |---|---|---|
-| Material 3 | `nucleus.decorated-window-material3` | `MaterialDecoratedWindow` + `MaterialTitleBar` + `rememberMaterialTitleBarStyle(MaterialTheme.colorScheme)` |
-| Material 2 | `nucleus.decorated-window-material2` | same names, `.window.material2` package |
-| Jewel (IntelliJ look) | `nucleus.decorated-window-jewel` | `JewelDecoratedWindow` + `JewelTitleBar` + `rememberJewelTitleBarStyle()`; needs jvmToolchain(25) + IntelliJ repos |
+| Material 3 | `nucleus.window-material3` | `MaterialDecoratedWindow` + `MaterialTitleBar` + `rememberMaterialTitleBarStyle(MaterialTheme.colorScheme)` |
+| Material 2 | `nucleus.window-material2` | same names, `.window.material2` package |
+| Jewel (IntelliJ look) | `nucleus.window-jewel` | `JewelDecoratedWindow` + `JewelTitleBar` + `rememberJewelTitleBarStyle()`; needs jvmToolchain(25) + IntelliJ repos |
 | None / custom | just tao | `DecoratedWindow` + `TitleBar {}` or `WindowScaffold` + `NucleusDecoratedWindowTheme(isDark, windowStyle, titleBarStyle)` |
 
 The Material/Jewel wrappers re-provide the theme INSIDE the window (each Tao window owns its own ComposeScene — CompositionLocals don't cross scenes). Hence: the app theme must **wrap the window call**, and window-scoped locals must be re-provided per window.
@@ -678,7 +683,7 @@ MaterialDecoratedWindow(…, titleBarStyle = style) {
 
 ### Threading
 
-`Dispatchers.Main` IS the Tao native event loop (ServiceLoader override shipped in decorated-window-tao). Callbacks from notifications, media controls and launchers run on that thread too, not on the AWT EDT. Drop `kotlinx-coroutines-swing`; replace `SwingUtilities.invokeLater`/`Dispatchers.Swing` with `Dispatchers.Main`. `collectAsStateWithLifecycle` works only INSIDE window content (no `LocalLifecycleOwner` above it — use `collectAsState()` there).
+`Dispatchers.Main` IS the Tao native event loop (ServiceLoader override shipped in window-runtime). Callbacks from notifications, media controls and launchers run on that thread too, not on the AWT EDT. Drop `kotlinx-coroutines-swing`; replace `SwingUtilities.invokeLater`/`Dispatchers.Swing` with `Dispatchers.Main`. `collectAsStateWithLifecycle` works only INSIDE window content (no `LocalLifecycleOwner` above it — use `collectAsState()` there).
 
 ### URL opening
 
@@ -686,7 +691,7 @@ Use `LocalUriHandler.current.openUri(url)` — Nucleus installs a Tao-safe handl
 
 ### Tray-style / agent apps
 
-`nucleusApplication(dockIconFollowsWindows = true)` (macOS menu-bar app), `DecoratedWindow(hiddenFromDock = true, undecorated = true)` for panels, `TaoStandalonePopup(...)` (ownerless non-activating native panel, built for tray popups), `SingleInstanceRestoreEffect { }` for "second launch reopens the popup". Tray icon itself: `dev.nucleusframework:composenativetray` (see features.md).
+`nucleusApplication(dockIconFollowsWindows = true)` (macOS menu-bar app), `DecoratedWindow(hiddenFromDock = true, undecorated = true)` for panels, `TaoStandalonePopup(...)` (ownerless non-activating native panel, built for tray popups), `SingleInstanceRestoreEffect { }` for "second launch reopens the popup". Tray icon itself: `dev.nucleusframework:nucleus.tray` (see features.md).
 
 ### Verification checklist after this step
 
@@ -702,7 +707,7 @@ Nucleus 3.0 runs every window on Tao, without AWT windows: anything needing an A
 | Detected usage | Verdict on Tao | Replacement |
 |---|---|---|
 | `androidx.compose.ui.window.application` / `Window` | replace | `nucleusApplication {}` + `DecoratedWindow` / `MaterialDecoratedWindow` / `JewelDecoratedWindow` |
-| `androidx.compose.ui.window.Tray`, `rememberTrayState` | **unsupported** (compiles, fails at runtime) | `dev.nucleusframework:composenativetray` (independent version, currently 2.1.x) |
+| `androidx.compose.ui.window.Tray`, `rememberTrayState` | **unsupported** (compiles, fails at runtime) | `dev.nucleusframework:nucleus.tray` (`Tray` in `dev.nucleusframework.tray`) |
 | `TrayState.sendNotification` / `rememberNotification` | unsupported | `nucleus.notification-common` (`NotificationManager`) |
 | `java.awt.Desktop.getDesktop().browse(uri)` | works on macOS/Windows; **deadlocks on Linux/Tao** (XAWT vs GLX loop) | `LocalUriHandler.current.openUri(url)` — Nucleus swaps in a Tao-safe handler (`xdg-open` on Linux) |
 | `Desktop` about/preferences/quit handlers (`setAboutHandler`…) | AWT app-menu dead on Tao | `nucleus.menu-macos` `NativeMenuBar { Menu { Item } }` (no-op off macOS) |
@@ -734,7 +739,7 @@ If too much AWT is load-bearing (heavy Swing interop, JCEF, etc.), remember that
 ## Reference: Feature adoption
 
 
-All artifacts: group `dev.nucleusframework`, artifactId `nucleus.<module>` (tray is the standalone `composenativetray`, independently versioned). Offer each block only when the detect report shows the signal, or as an "enhancement" the user opts into.
+All artifacts: group `dev.nucleusframework`, artifactId `nucleus.<module>` (the tray is `nucleus.tray`, plus `nucleus.tray-app` for `TrayApp`). Offer each block only when the detect report shows the signal, or as an "enhancement" the user opts into.
 
 ### Notifications — `[tray_notification]`, kdroid notification libs
 Deps: `nucleus.notification-common` + the per-OS backends `nucleus.notification-windows` / `-linux` / `-macos` (the common module delegates to whichever is on the runtime classpath — verify they resolve transitively, otherwise add all three).
@@ -752,7 +757,7 @@ n.send()   // → NotificationResult.Success(handle) / Failure(reason)
 Gotchas: never call `WindowsNotificationCenter.initialize()` yourself in `main()` — under Tao, `OleInitialize` fails `RPC_E_CHANGED_MODE` → native abort `0xC0000409`. macOS silently drops notifications from unbundled apps → test with `./gradlew runDistributable`.
 
 ### System tray — `[compose_tray]`, `[awt_tray]`, dorkbox, kdroid tray
-Dep: `dev.nucleusframework:composenativetray` (own version line, ~2.1.x). Compose Desktop's AWT `Tray` compiles but is unsupported in 3.0.
+Dep: `dev.nucleusframework:nucleus.tray` (same version as every Nucleus module; package `dev.nucleusframework.tray`, menu types in `dev.nucleusframework.tray.menu`). `TrayApp` is in `dev.nucleusframework:nucleus.tray-app` (package `dev.nucleusframework.tray.app`). `tray` needs no window runtime. Compose Desktop's AWT `Tray` compiles but is unsupported in 3.0.
 ```kotlin
 Tray(icon = Icons.Default.Favorite, tooltip = "MyApp", primaryAction = { showWindow() }) {
     Item("Open") { … }; Divider(); Item("Quit") { exitApplication() }
@@ -1064,7 +1069,7 @@ A complete real-world KMP Compose Desktop → Nucleus 2.4 migration (+640/−627
 
 ### Migration order used
 
-1. **Version catalog**: `nucleus = "<version>"`; libraries `dev.nucleusframework:nucleus.{nucleus-application, core-runtime, decorated-window-tao, decorated-window-material3, menu-macos}`; plugin alias `nucleus = { id = "dev.nucleusframework", version.ref = "nucleus" }`. ArtifactId convention: `nucleus.<module-dir>` (hence the double `nucleus.nucleus-application`).
+1. **Version catalog**: `nucleus = "<version>"`; libraries `dev.nucleusframework:nucleus.{nucleus-application, core-runtime, window-runtime, window-material3, menu-macos}`; plugin alias `nucleus = { id = "dev.nucleusframework", version.ref = "nucleus" }`. ArtifactId convention: `nucleus.<module-dir>` (hence the double `nucleus.nucleus-application`).
 2. **Plugins**: add `alias(libs.plugins.nucleus)`; remove nothing (JB Compose plugin stays).
 3. **DSL swap**: `compose.desktop { application {} }` → `nucleus { application {} }`, imports → `dev.nucleusframework.desktop.application.dsl.*`. Formats Msi→Nsis (+Zip, AppImage, Portable), `compressionLevel = CompressionLevel.Ultra` with `appImage`/`portable` overridden to `Store`, `cleanupNativeLibs = true`, `homepage` added for Deb. ProGuard `buildTypes.release` deleted (GraalVM `optimization = NativeImageOptimization.SIZE` replaces it as shrinker — note: the plain-JVM path then loses shrinking).
 4. **Toolchain alignment**: `jvmToolchain(21)` added to EVERY KMP module (multi-module mismatch otherwise); Gradle wrapper bumped to 9.5.1.
@@ -1096,7 +1101,7 @@ A complete real-world KMP Compose Desktop → Nucleus 2.4 migration (+640/−627
 7. Wrap-content windows (`Dp.Unspecified`) measure once and keep that size. Give explicit sizes to windows whose content grows.
 8. Secondary-window architecture rule: **library/navigation code uses `HostedWindow`** (chrome-agnostic, themed via `LocalNucleusWindowHost` override); **app code calls `MaterialDecoratedWindow` directly**. In-composition `androidx.compose.ui.window.Dialog` (CMP dialog) needs NO change — only real OS windows do.
 9. `setup-nucleus` defaults to Java **25** — pin `java-version: '21'` (or whatever the project uses) AND align `jvmToolchain` in all modules.
-10. AWT `Tray`/`rememberTrayState` **compiles but is unsupported in 3.0** — dead code behind a flag is a latent trap; migrate to `dev.nucleusframework:composenativetray` or delete.
+10. AWT `Tray`/`rememberTrayState` **compiles but is unsupported in 3.0** — dead code behind a flag is a latent trap; migrate to `dev.nucleusframework:nucleus.tray` or delete.
 
 ### What Flocon deliberately kept / skipped (valid choices to offer)
 
