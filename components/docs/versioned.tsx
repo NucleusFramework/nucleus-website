@@ -10,6 +10,7 @@ import { LATEST_DOC_REDIRECTS } from '@/lib/doc-redirects';
 import { i18n } from '@/lib/i18n';
 import { baseOptionsFor } from '@/app/layout.config';
 import { Version } from '@/components/docs/Version';
+import { ModuleRequirements } from '@/components/docs/ModuleRequirements';
 import { VersionSwitcher } from '@/components/docs/VersionSwitcher';
 import '@/styles/docs.css';
 
@@ -102,6 +103,7 @@ export async function renderDocsPage(versionId: string, props: { params: Promise
             ...defaultMdxComponents,
             a: makeDocLink(lang, baseUrl),
             Version: (p: { module: string }) => <Version {...p} lang={lang} />,
+            ModuleRequirements: (p: { module: string }) => <ModuleRequirements {...p} lang={lang} />,
           }}
         />
       </DocsBody>
