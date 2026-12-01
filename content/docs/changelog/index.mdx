@@ -1,0 +1,494 @@
+---
+title: Changelog
+description: Release notes for Nucleus 3.0, with links to every older release line.
+---
+
+This page lists the changes in Nucleus 3.0. Every entry records the new modules, features, bug
+fixes, and breaking changes in that version. Older release lines have their own pages:
+
+- [2.x](/docs/changelog/v2): releases 2.0.0 to 2.5.18.
+- [1.x](/docs/changelog/v1): releases 1.0.0 to 1.11.0.
+
+## v3.0.0
+
+**Released: TBD**
+
+Nucleus 3.0 keeps one window backend, Tao, and removes the AWT, JBR and JNI window modules. It
+ships together with Compose Multiplatform 1.13, which it requires. The major version marks the API
+breaks: read the
+[migration guide](/docs/migrate/from-2.x) before you upgrade, and work through its checklist.
+
+### Breaking changes
+
+- **Compose Multiplatform 1.13 is required** (#671, #934). The Tao runtime is built against
+  Compose 1.13 internals. The build fails when `org.jetbrains.compose.ui:ui-desktop` resolves to an
+  older version, and warns when the `org.jetbrains.compose` plugin is older than 1.13. See
+  [Move to Compose 1.13](/docs/migrate/from-2.x#move-to-compose-113).
+- **The `decorated-window-*` modules are renamed `window-*`** (#967). `decorated-window-tao` is
+  now `window-runtime`; `-core`, `-jewel`, `-material2` and `-material3` keep their suffix. Only the
+  Gradle coordinates change, not the Kotlin packages. See
+  [Rename the window modules](/docs/migrate/from-2.x#rename-the-window-modules).
+- **The tray is part of Nucleus** (#948). ComposeNativeTray becomes the `tray` module
+  (`nucleus.tray`, icon and menu, no window runtime needed) and the `tray-app` module
+  (`nucleus.tray-app`, `TrayApp`). The packages move from `dev.nucleusframework.composenativetray`
+  to `dev.nucleusframework.tray`, and the tray shares the Nucleus version. The Windows, macOS and
+  Linux backends are rewritten after torture suites. See
+  [Move the tray to the Nucleus tray modules](/docs/migrate/from-2.x#move-the-tray-to-the-nucleus-tray-modules).
+- **Window API v2 providers follow Compose 1.13** (#934). `WindowPositionProvider.CenteredOnScreen`
+  is `CenteredInScreenBounds` and `AlignedToScreen` is `AlignedToScreenAvailableBounds`. See
+  [Window state](/docs/windows/window-state).
+
+- **`GitHubProvider` takes no token** (#790). `GitHubProvider(owner, repo, token)` no longer
+  compiles; private repositories and GitHub Enterprise Server use the new
+  `PrivateGitHubProvider(owner, repo, token)`. See [Move private repositories to
+  PrivateGitHubProvider](/docs/migrate/from-2.x#move-private-repositories-to-privategithubprovider).
+- **`TabHoverPreview.nativeLayer` is removed** (#803). The hover card opens like the window's other
+  popups; to make it hang below a `TabWindows` window, open the windows yourself with
+  `nativePopupLayers = true`. See [Update tab hover
+  previews](/docs/migrate/from-2.x#update-tab-hover-previews).
+- **Tao is the only window backend** (#593). `decorated-window-awt`, `decorated-window-jbr` and
+  `decorated-window-jni` are gone, along with `NucleusBackend`, `LocalNucleusBackend`,
+  `nucleusApplication(backend = …)` and `NucleusApplicationScope.backend`.
+  `nucleus-application` now brings `window-runtime` (formerly `decorated-window-tao`) itself. See
+  [Remove the backend selection](/docs/migrate/from-2.x#remove-the-backend-selection).
+- **No AWT windows** (#593). Compose Desktop's AWT `Window`, `DialogWindow` and `Tray` are
+  unsupported (import the Nucleus `Window` and `DialogWindow` instead), `NucleusWindowUnsafe.awtWindow` / `awtDialog` are removed, and the receiver-less AWT overloads
+  of `MaterialDecoratedWindow`, `MaterialDecoratedDialog`, `JewelDecoratedWindow` and
+  `JewelDecoratedDialog` are gone. See
+  [Replace Compose Desktop windows, dialogs and tray](/docs/migrate/from-2.x#replace-compose-desktop-windows-dialogs-and-tray)
+  and [toolkit windows](/docs/toolkits#open-a-toolkit-window).
+- **Window API v2 lives in a Nucleus package** (#634). Import
+  `dev.nucleusframework.window.tao.v2` instead of `androidx.compose.ui.window.v2`; Nucleus
+  accepts none of Compose's v2 types. See [Window state](/docs/windows/window-state#use-the-window-api-v2).
+- **`NucleusWindowHost.Window` takes `minimizable` and `maximizable`** (#680, #684). Custom
+  hosts must add both parameters. See
+  [Update custom window hosts](/docs/migrate/from-2.x#update-custom-window-hosts).
+- **PKG store flags fail to compile** (#688). `macOS.appStore` and `TargetFormat.isStoreFormat`
+  are deprecated at ERROR. Pick the channel with `macOS { pkg { appStore = … } }` and detect the
+  sandbox with `ExecutableRuntime.isSandboxed()`. See
+  [Choose a PKG channel](/docs/packaging/macos#choose-a-pkg-channel).
+
+### Behavior changes
+
+- **Tray menu labels are literal** (#948). `&` and `_` are no longer mnemonics, and a `-` label is
+  an item; use `Divider()` for separators. Each tray is independent, and callbacks always run the
+  latest lambdas. See [Tray menu](/docs/os/tray/menu).
+- **Each window has its own `ViewModelStore` and lifecycle owner** (#913), and view models of
+  relocatable content stay with that content when it moves between windows. See [Windows](/docs/windows).
+
+- **AppX is no longer sandboxed** (#793). It builds through the regular Windows pipeline, which adds
+  `packageGraalvmAppX`, and `ExecutableRuntime.isSandboxed()` returns `false` there; use `isAppX()`.
+  See [Build an AppX or MSIX package](/docs/packaging/windows#build-an-appx-or-msix-package).
+- **`javaHome` defaults to the JVM toolchain** (#853, #830). `run` and packaging use
+  `java.toolchain` / `jvmToolchain(...)` instead of the Gradle daemon's JDK. See [Apply the
+  plugin](/docs/start/install#apply-the-plugin).
+- **AppImages run on the static type2 runtime** (#845) and no longer need `libfuse2`; `Store` builds
+  a gzip image and every other level the same zstd image. See [Build an
+  AppImage](/docs/packaging/linux#build-an-appimage).
+- **SemVer suffixes work on macOS and Windows** (#255). `1.2.0-beta.1` packages; the app bundle gets
+  `1.2.0` and the installers keep the full version. See [Write the minimal
+  configuration](/docs/start/configuration#write-the-minimal-configuration).
+- **A modal dialog takes its owner's activation** (#869, #515). Clicking the owner, its taskbar
+  button, Alt+Tab or `toFront()` brings the dialog forward with keyboard focus. See [Block the
+  owner](/docs/windows/dialogs-popups#block-the-owner).
+- **Windows: a `DecoratedDialog` disables its owner** (#872, #832). The owner refuses clicks, keys
+  and its title bar while the dialog is visible, and a click there flashes the dialog. macOS now
+  gets the in-scene pointer blocker too. See [Block the
+  owner](/docs/windows/dialogs-popups#block-the-owner).
+- **Windows: `onCloseRequest` can veto logoff and shutdown** (#766, #751). Logoff, restart,
+  shutdown and Restart Manager closes go through the same quit as macOS's Cmd+Q, and the app exits
+  only once Windows confirms. See [Handle a system
+  quit](/docs/lifecycle/application#handle-a-system-quit).
+- **Windows: precision touchpads scroll with `Pan*` events** (#871, #706). Two-finger scroll and
+  pinch go through DirectManipulation, with the OS inertia. Handlers that only listen for `Scroll`
+  must handle `PanMove`; `-Dnucleus.tao.directManipulation=false` restores the legacy emulation. See
+  [Scroll](/docs/input/trackpad-gestures#scroll).
+- **macOS: an idle or hidden app lets the Mac sleep** (#877). Occluded windows skip their frames,
+  the display link stops between frames, and the accessibility and single-instance watchers no
+  longer poll. A hidden app drops from about 14 % CPU to under 1 %. See [Idle
+  windows](/docs/performance/rendering#idle-windows).
+- **Windows: no frame mirror below Direct3D feature level 11_0** (#883). Maximized and fullscreen
+  windows no longer turn black on WDDM 1.1 GPUs; `-Dnucleus.tao.windowsFrameMirror=false` turns the
+  mirror off elsewhere. See [Rendering notes](/docs/performance/rendering#notes).
+- **Linux: `desktopEntries` can set `Comment` and `Categories`** (#875). Both used to be overwritten
+  by `description` and `appCategory`, and `menuGroup` now falls back for `appCategory`. See [Localize
+  the desktop entry](/docs/packaging/linux#localize-the-desktop-entry).
+- **macOS: a Cmd+Q menu item handles the shortcut** (#775, #749). A `NativeMenuBar` item bound to
+  Cmd+Q runs instead of the built-in quit, and beeps while it is disabled. See [Handle
+  Cmd+Q](/docs/os/menus/menu-bar#handle-cmdq).
+- **Focus requests take the Wayland activation token on their own** (#773, #739). `requestFocus()` /
+  `toFront()` from a global hotkey or a Linux notification action brings the window to the front.
+  See [Bring a window to the front](/docs/os/global-hotkey#bring-a-window-to-the-front).
+- **Tab hover cards animate like Chromium's** (#803). They fade in, slide from tab to tab and fade
+  out. See [Draw previews](/docs/tool-windows/tabs#draw-previews).
+- **A cancelled pinch cancels pointer input** (#789, #799, #807). On macOS and Linux, `ScaleEnd` is
+  followed by a pointer-input cancellation, and an open trackpad pan ends first. See [Zoom with a
+  pinch](/docs/input/trackpad-gestures#zoom-with-a-pinch).
+- **Idle windows give their GPU memory back** (#860, #866). Skia's resource cache is purged 3 s
+  after a window's last frame and at once on minimize. See [Idle
+  windows](/docs/performance/rendering#idle-windows).
+- **A `Dispatchers.Main` dispatch no longer renders a frame** (#770). On Linux and Windows, a
+  `delay` loop or a `withContext(Dispatchers.Main)` hop no longer draws a frame by itself. See [Idle
+  windows](/docs/performance/rendering#idle-windows).
+- **Lazy items are deactivated out of the frame** (#808). `-Dnucleus.tao.outOfFrameExecutor=false`
+  reverts this. See [Rendering notes](/docs/performance/rendering#notes).
+- **`SystemInfo.process(pid)` reads one process** (#779, #784, #797) instead of walking the process
+  table on every field. See [System info](/docs/os/system-info).
+- **Cmd+Q and Dock → Quit call `onCloseRequest`** (#696). Every open window gets the request,
+  so a handler that never exits vetoes the quit. See
+  [Handle a system quit](/docs/lifecycle/application#handle-a-system-quit).
+- **Native callbacks run on the host UI thread** (#687). Notifications, media controls and the
+  launchers post through the new `NucleusUiThread` instead of the AWT EDT, and global hotkey
+  listeners no longer run on a native thread (#721). See
+  [Native callbacks on the UI thread](/docs/concepts/threading#native-callbacks-on-the-ui-thread).
+- **Pinch arrives as Compose `Scale` events** (#662). `detectTransformGestures` no longer sees
+  it; use `Modifier.transformable` or a `PointerEventType.Scale*` listener. See
+  [Zoom with a pinch](/docs/input/trackpad-gestures#zoom-with-a-pinch).
+- **Single instance is off in dev runs** (#717). `enableSingleInstance` defaults to
+  `!ExecutableRuntime.isDev()`. See
+  [Enable it in dev runs](/docs/lifecycle/single-instance#enable-it-in-dev-runs).
+- **FileKit is initialized for you** (#718) with `NucleusApp.appId` when it is on the classpath.
+  Opt out with `initializeFileKit = false`. See
+  [Initialize FileKit](/docs/lifecycle/application#initialize-filekit).
+- **LCD / ClearType text on Windows** (#626). Opaque windows render subpixel text by default.
+  See [Render ClearType text on Windows](/docs/windows/hidpi#render-cleartype-text-on-windows).
+- **JRE fonts are stripped from the runtime image** (#694). Apps that draw text through AWT or
+  Swing set `stripJreFonts = false`. See
+  [Trim the runtime image](/docs/packaging#trim-the-runtime-image).
+- **Nucleus JNI libraries ship next to the app** (#712) instead of inside its JARs, and
+  packaged apps extract nothing on first launch. See
+  [Native libraries next to the app](/docs/packaging#native-libraries-next-to-the-app).
+- **No system-theme polling** (#716). `nucleusApplication` turns off Compose's once-a-second
+  theme poll and serves `LocalSystemTheme` from its own detector. See
+  [Dark mode](/docs/os/theme/dark-mode#how-nucleusapplication-provides-the-theme).
+
+### New features
+
+- **`Window` and `DialogWindow` with the platform's own decorations** (#841, #864). The platform
+  draws the title bar and frame: AppKit on macOS, the Win32 caption with Snap Layouts on Windows,
+  the window manager, KWin or GTK on Linux. `Window` takes the parameters and defaults of
+  Compose Desktop's `Window`, so moving a call site is an import change. See
+  [Choose a window kind](/docs/windows#choose-a-window-kind).
+- **`authentication` module** (#887). Asks the OS to confirm the device owner is present from
+  Kotlin Multiplatform code: Touch ID on macOS, Face ID or Touch ID on iOS, Windows Hello,
+  `BiometricPrompt` on Android and polkit on Linux. The plugin's `linux { polkitActions { } }`
+  installs the polkit action. See [Authentication](/docs/os/authentication).
+- **App links** (#939). `nativeDistributions { appLinks("example.com") }` opens verified
+  `https://` links in the app: Windows AppX packages through `windows.appUriHandler`, signed macOS
+  builds through Universal Links. Links arrive in `onDeepLink`. See [App links](/docs/lifecycle/app-links).
+- **Disk details and eject requests** (#888). `DiskInfo` gains `volumeId` and `connection`,
+  `disksFlow()` follows disks as they come and go, and `onEjectRequest { }` can refuse an eject on
+  Windows and macOS. See [System info](/docs/os/system-info).
+- **Failed Linux installs are reported** (#910). After a deb or rpm install fails, the app keeps
+  running and `consumeInstallFailure()` returns the version, exit code and output. See
+  [Auto-update](/docs/packaging/auto-update).
+- **Dropped text and URLs** on Windows and Linux (#947, #930). Read them from
+  `event.taoPayload`. See [Drag and drop](/docs/input/drag-and-drop).
+- **`NativeView(placedAsOverlay = true)`** on macOS (#924, #920) places the view above Compose,
+  clipped by its Compose ancestors. See [Native views](/docs/native-content/native-views).
+- **Direct touch on macOS 27** (#893, #892): touchscreens and Sidecar reach Compose as touch input. See [Pen and stylus](/docs/input/pen-stylus).
+
+- **`microsoft-store` module** (#566). Reads the Microsoft Store license and free trial of a paid
+  app, sells the full version and add-ons (durables, consumables, subscriptions) from inside the
+  app, follows renewals and refunds, and installs Store updates from the app. See
+  [Microsoft Store](/docs/microsoft-store).
+- **Flathub from the released `tar.gz`** (#900, #898, #918). With `linux { flathub { } }`, the
+  released archive carries the app's AppStream metainfo, desktop entry, icon and MIME types under
+  `share/`, and `generateFlathubRepository` writes the Flathub manifest that repackages it, so a
+  closed-source app ships on Flathub without a source build. The new `flatpak` module follows the app's remote, installs
+  updates from inside the app and restarts into them. See [Flathub](/docs/flathub).
+- **Widgets** (#911, #927), experimental. Write a widget once in Kotlin, Glance style (`widget-runtime`),
+  and show it on the Windows 11 widgets board (`widget-windows`, AppX / MSIX), the macOS desktop
+  (`widget-macos`, WidgetKit), the iOS home screen (`widget-ios`) and Android home screens
+  (`widget-runtime` itself, as app widgets). The Gradle plugin's
+  `windows { widgets { } }` and `macOS { widgets { } }` package them. See [Widgets](/docs/os/widgets).
+- **`speech-recognition` module** (#724). Streams native speech-to-text on Windows, macOS,
+  Android and iOS, and `Dictation` turns transcripts into text field edits. See [Speech
+  recognition](/docs/os/speech-recognition).
+- **`location` module** (#726). Reads the device's position from Kotlin Multiplatform code on
+  Windows, macOS, Linux, Android, iOS and the web, with one-shot fixes, a flow of updates and
+  authorization requests. See [Location](/docs/os/location).
+- **`native-proxy` module** (#427). Reads the OS proxy configuration on Windows, macOS and Linux,
+  PAC scripts included on Windows and macOS, and installs it as the JVM-wide `ProxySelector`. See
+  [Native proxy](/docs/performance/native-proxy).
+- **`screen-capture` module** (#730, #637). Captures a display, a region or any window in physical
+  pixels, without AWT, through GDI, ScreenCaptureKit, X11 or the Wayland portal. See [Screen
+  capture](/docs/os/screen-capture).
+- **`SystemInfo.connectivityFlow()`** (#858, #835). Emits the connectivity state, then every change,
+  with a new `ConnectivityLevel` (`FULL`, `CAPTIVE_PORTAL`, `LIMITED`, `LOCAL`, `NONE`). On Windows,
+  `isConnected` now means a routed network. See [Watch
+  connectivity](/docs/os/system-info#watch-connectivity).
+- **`SystemInfo.renderTier()`** (#883). Tells a software or legacy GPU from a capable one, to turn
+  off heavy 3D content. See [Detect a weak GPU](/docs/os/system-info#detect-a-weak-gpu).
+- **macOS document type role and rank** (#886, #881). Every document type now declares an
+  `LSHandlerRank`, which clears ITMS-90788, and `macOS { fileAssociation(..., role, rank) }` sets
+  both keys. See [Declare document types](/docs/packaging/macos#declare-document-types).
+- **Dragged file paths during hover** (#810). `shouldStartDragAndDrop`, `onEntered` and `onMoved`
+  see the dragged files on every OS, so a target can accept by extension. See [Receive dropped
+  files](/docs/input/drag-and-drop#receive-dropped-files).
+- **`SingleInstanceManager.directoryWatcher`** (#877) replaces the JDK `WatchService`.
+  `nucleusApplication` plugs in `fs-watcher` on macOS. See [Single
+  instance](/docs/lifecycle/single-instance#api-reference).
+- **Partial redraw** (#756, #824). With `nucleusOptimization { partialRedraw = true }`, or the whole
+  `nucleusOptimization` pack, a frame repaints and presents only what changed, on macOS, Windows and
+  Linux, on the JVM and in native images. See [Turn on partial
+  redraw](/docs/performance/rendering#turn-on-partial-redraw).
+- **`debug { }` block for the `run` task** (#756). `partialRedraw { tint; stats; verify }` flashes
+  or logs what each frame repaints, and `recomposition { enabled; top }` logs the composables that
+  ran the most. See [See what each frame
+  repaints](/docs/performance/rendering#see-what-each-frame-repaints).
+- **`layoutPolicy` on every title bar** (#781). `TitleBar`, `DialogTitleBar` and the Material 2,
+  Material 3 and Jewel title bars accept `TitleBarLayoutPolicy.FillCenter`, which stretches the
+  centre child between the start and end items. See [Lay out the title
+  bar](/docs/windows#lay-out-the-title-bar).
+- **Title bars follow KWin's decoration mode** (#825). When the compositor asks for no decorations,
+  the built-in title bars drop their window controls but keep the app's content. Custom chrome reads
+  `TaoWindow.isDecorationSuppressed`. See [Follow the compositor's
+  decorations](/docs/windows/linux-wayland#follow-the-compositors-decorations).
+- **Touch reveals the fullscreen title bar** (#825). With `Modifier.newFullscreenControls()` on
+  Windows and Linux, a tap reveals the overlay bar and a tap outside hides it. See [Title bar
+  modifiers](/docs/windows#title-bar-modifiers).
+- **Tell a held key's repeats from a new press** (#805). `KeyEvent.isRepeat` (experimental) is
+  `true` for auto-repeated key-downs, so a held Ctrl+W acts once. See [Ignore
+  auto-repeat](/docs/input/keyboard#ignore-auto-repeat).
+- **Tablet pens arrive as `PointerType.Stylus` and `Eraser`** (#857, #859, #870) on Linux, macOS and
+  Windows. See [Read the pointer type](/docs/input/pen-stylus#read-the-pointer-type).
+- **Public transfer-drag API** (#863, experimental). `TransferDrag`, `Modifier.transferDragHandle`,
+  `TransferGhostSource` and `TransferDragGesture` let your own docking or tab layout carry
+  cross-window drags on native Wayland. See [Carry a cross-window drag on
+  Wayland](/docs/input/drag-and-drop#carry-a-cross-window-drag-on-wayland).
+- **Constrain where a tab may stand** (#804). `TabWorkspace.constrainIndex` applies to `move`,
+  `reorder`, first declaration and every drop preview, for example to keep pinned tabs first. See
+  [Keep pinned tabs first](/docs/tool-windows/tabs#keep-pinned-tabs-first).
+- **A floating satellite can give its whole title bar to the compositor** (#802). With
+  `Satellite(floatingBarMovesWindow = true)`, the whole bar moves the window on native Wayland. See
+  [Give the whole bar to the
+  compositor](/docs/tool-windows/satellites#give-the-whole-bar-to-the-compositor).
+- **Global hotkeys report releases and repeats** (#773, #739). `HotKeyEventListener` receives every
+  `HotKeyEvent` with its `state`, `isRepeat`, `timestamp` and Wayland `activationToken`. See [Track
+  presses and releases](/docs/os/global-hotkey#track-presses-and-releases).
+- **`TaoRootsForTest` exposes the Compose roots of Tao windows** (#826, experimental), so an in-app
+  end-to-end harness can drive a real native window. See
+  [Testing](/docs/concepts/testing#click-a-node-by-test-tag).
+- **The Nucleus Lab replaces the demo apps** (#795). One app of probes, one per capability, opened
+  with `-Dlab.probe=<id>` or `nucleus-lab://probe/<id>`. See [Check a module with the Nucleus
+  Lab](/docs/concepts/testing#check-a-module-with-the-nucleus-lab).
+- **Windows signing covers the app image** (#763, #748). Launchers and bundled DLLs, including those
+  inside unsigned JARs, are signed before the installer, so Smart App Control loads them. See [Sign
+  the bundled binaries](/docs/packaging/code-signing#sign-the-bundled-binaries).
+- **The whole MSVC C++ runtime ships with the app** (#834), in JVM app images (`windows {
+  bundleCRuntime }`) and GraalVM images. See [Bundle the Visual C++
+  runtime](/docs/packaging/windows#bundle-the-visual-c-runtime).
+- **ProGuard consumer rules** (#787). `proguard { consumerRules = true }` applies the
+  `META-INF/proguard/` rules of dependencies and keeps their `META-INF/services` providers. See
+  [Apply library consumer rules](/docs/reference/gradle-dsl#proguard-consumer-rules).
+- **glibc malloc arena cap** (#769, #757). `nucleusOptimization { mallocArenas = true }` caps
+  glibc's arenas at 2 on Linux. See [Cap glibc malloc arenas on
+  Linux](/docs/performance/startup#cap-glibc-malloc-arenas-on-linux).
+- **AppImage desktop integration** (#847, #848). `AppImageIntegration` installs the image's
+  `.desktop` entry and icons after the user agrees. See [Integrate the AppImage with the
+  desktop](/docs/packaging/linux#integrate-the-appimage-with-the-desktop).
+- **Localized Info.plist strings** (#854). `macOS { infoPlist { localization(...); localizationsDir
+  } }` writes `<lang>.lproj/InfoPlist.strings`. See [Localize Info.plist
+  strings](/docs/packaging/macos#localize-infoplist-strings).
+- **GitHub update lookups without the REST API** (#790). `GitHubProvider` reads public releases
+  through `releases.atom`, takes `host` and `protocol`, and picks the highest version on the
+  client's channel. See [Pick a release
+  channel](/docs/packaging/auto-update#pick-a-release-channel).
+- **Test updates without publishing a release** (#725). Simulate an update from `./gradlew run`
+  (`-Pnucleus.updater.simulate=update`), point the app at your packaging output
+  (`nucleus.updater.feedUrl`), or serve the next build with `serveUpdateFeed`. Installed apps
+  honour these switches only with `allowLaunchOverrides`. The new `updater-testing` module runs a
+  fault-injecting release host for automated tests. Every packaging output now carries its
+  `latest*.yml`. See [Test updates](/docs/packaging/test-updates).
+- **Mouse back and forward buttons** (#728) reach Compose as `PointerButton.Back` and
+  `PointerButton.Forward` on all three OSes. See [Mouse buttons](/docs/input/mouse-buttons).
+- **Share sheet** (#727). The new `share` module opens the system share sheet from Kotlin
+  Multiplatform code on macOS, Windows, Linux, Android, iOS and the web. `NucleusWindow.share`
+  attaches it to a window. See [Share sheet](/docs/os/share).
+- **Tabs in app-owned windows** (#731, #732, `@ExperimentalNucleusApi`). `TabWindows` takes a
+  `titleBar` slot, and its parts are public: `BindTabGroupWindow`, `TabGroupWindowPlacement`,
+  `TabDragGhostWindow`, `rememberTabStripDrag`, `Modifier.tabStripGrip` and
+  `Modifier.tabStripCarry`. `TabGripCursor` sets the pointer over tabs. See
+  [Open the tab windows yourself](/docs/tool-windows/tabs#open-the-tab-windows-yourself).
+- **Tab drags between workspaces** (#734, `@ExperimentalNucleusApi`). `linkedWorkspaces` and
+  `onForeignDrop` let a tab land on another `TabWorkspace`'s strip. See
+  [Drag tabs between workspaces](/docs/tool-windows/tabs#drag-tabs-between-workspaces).
+- **`controlButtonsDirection` on `Satellite`** (#733), so floating satellites put their controls
+  on the same side as the main window. See [Satellite parameters](/docs/tool-windows/satellites#satellite-parameters).
+- **Hot update on Windows** (#720). On a per-user NSIS install, `installAndRestart` installs the
+  new version while the app keeps running and swaps to it once its first window is on screen.
+  Other instances pick the update up through `pendingRestartVersion`. NSIS installs now keep the
+  runtime and app in `versions\<version>\`. See
+  [Update without closing the app on Windows](/docs/packaging/auto-update#update-without-closing-the-app-on-windows).
+- **FileKit dialogs attached to a window** (#722). `withFileKitDialogSettings` fills in the
+  picker's parent on Windows, X11 and Wayland. FileKit moves to 0.16.0. See
+  [Attach the dialog to a window](/docs/os/file-dialogs#attach-the-dialog-to-a-window).
+- **Satellite windows and docking** (#635, #663, #695, `@ExperimentalNucleusApi`). Palettes
+  follow the focused document, dock into a `DockLayout` and float back out. Split or layered
+  sides, per-panel sizes, `dockSides`, `floatable`, `reorderable` and extent limits. See
+  [Satellites](/docs/tool-windows/satellites) and [Docking](/docs/tool-windows/docking).
+- **Chrome-like tabs** (#635, #663, #695, `@ExperimentalNucleusApi`). `Tab` and `TabWindows`
+  tear tabs off into new windows and merge them back, with custom previews and RTL strips. See
+  [Tabs](/docs/tool-windows/tabs).
+- **Window API v2** (#634, #647, #674, #675). `WindowState` / `DialogState` with
+  `requestSize`, `requestScreen`, `TaoMonitors`, and wrap-content windows centred once measured.
+  See [Window state](/docs/windows/window-state).
+- **`minimizable` and `maximizable`** (#680, #684) on `DecoratedWindow` and `HostedWindow`, for
+  close-only windows. See [Set the window chrome](/docs/windows#set-the-window-chrome).
+- **`exitProcessOnExit`** (#676) on `nucleusApplication`. See
+  [Choose what happens on exit](/docs/lifecycle/application#choose-what-happens-on-exit).
+- **Event-loop watchdog on Windows** (#710). A hung loop logs `SEVERE` with a thread dump;
+  hook `onUnresponsive`, `onResponsive` and `expectUnresponsive`. See
+  [Detect a stalled event loop](/docs/concepts/threading#detect-a-stalled-event-loop).
+- **Popup layers placed against the screen** (#651) and `NativePopupLayers { }` for one
+  subtree. See [Dialogs and popups](/docs/windows/dialogs-popups#how-popups-meet-the-screen).
+- **`TaoPointerIcons`** for Grab, Move, NotAllowed, Wait and the resize cursors. See
+  [Pointer icons](/docs/input/pointer-icons#available-icons).
+- **Startup pack** (#639, #669, #715). `nucleusOptimization` turns on Serial GC, a compact
+  heap, a single JAR, idle GC and `lastJdk` (OpenJDK 27). See [Startup](/docs/performance/startup).
+- **Node.js provisioning** (#709, #711). The plugin downloads Node.js for electron-builder
+  (now 26.16.1); CI drops `setup-node`. See [Provision Node.js](/docs/packaging#provision-nodejs).
+- **macOS app extensions** (#396). Embed and sign prebuilt `.appex` bundles. See
+  [Embed app extensions](/docs/packaging/macos#embed-app-extensions).
+- **Developer ID PKG with install scripts** (#688). See
+  [Package a Developer ID PKG](/docs/packaging/macos#package-a-developer-id-pkg).
+- **Native library cache directory** (#686). `-Dnucleus.native.cacheDir` or
+  `NativeLibraryLoader.cacheDirectory`. See
+  [Relocate the cache](/docs/performance/native-library-loader#relocate-the-cache).
+- **GraalVM 25i4 by default** (#698) and **G1 in native images on Windows and macOS** (#708)
+  from GraalVM 25.4. See
+  [Choose a garbage collector](/docs/performance/graalvm/configuration#choose-a-garbage-collector).
+- **ANGLE from Maven, D3D11 only** (#707). See
+  [Ship the ANGLE libraries](/docs/packaging/windows#ship-the-angle-libraries).
+
+### Dependencies
+
+- **Kotlin 2.4.21, Compose Multiplatform 1.13.0, Jewel 0.43.0** (#934, #966). Apps need Kotlin
+  2.4.21 or later and Compose 1.13. See [Compatibility](/docs/start/install#compatibility).
+- **electron-builder 26.18.1** (#940).
+- **Vendored Tao 0.37.3** (#950).
+- **GraalVM 25i6 (25.6.5.1) by default** for the innovation channel (#964).
+
+### Bug fixes
+
+- **AppX packages get their file associations** (#937).
+- **Typed text arrives after its key-down** on macOS and Linux, and input-method presses stay with
+  the input method (#949).
+- **Rendering fixes**: X11 windows no longer flash transparent on focus changes (#956), Wayland
+  presents keep pace when a window is occluded (#960, #958), macOS resize steps present in the
+  window's own transaction (#955, #953), hidden layered GL surfaces on Windows complete their
+  paint (#926), and windows paint again after the console display comes back on (#971, #962).
+- **Window moves**: a macOS dialog drags at the pointer's pace (#954), and dragging a window partly
+  off-screen no longer stutters on Windows (#968).
+- **Wrap-content dialogs** are sized from the requested width at any scale (#933, #890).
+- **A modal dialog hands focus back to its owner** when it closes (#946, #832), and a focused
+  native popup layer receives the keyboard on Windows.
+- **A `NativeView` leaving composition** during the blending-overlay pass no longer crashes on
+  Windows (#970, #901).
+- **The watchdog** no longer reports a hang an `expectUnresponsive` scope left behind (#969, #643).
+- **GraalVM**: headless native images skip `libfontmanager` (#942), and sandboxed images redirect
+  cached native libraries (#941).
+- **Linux deb/rpm updates relaunch** from a working directory that exists (#959).
+- **The Linux scheduler reports itself unavailable inside a Flatpak** (#965), and Flathub manifests
+  follow Flathub's key order (#961).
+- **`ProcessInfo.cmd` reports the full argv** on Linux and macOS (#932, #785).
+- **Linux MPRIS** keeps track IDs on metadata refreshes, extrapolates the position and stops it at
+  the track length (#905, #925, #931).
+
+- **A Nucleus app inside a Flatpak behaves as one** (#897). `ExecutableRuntime.type()` reports
+  `FLATPAK` for a repackaged archive, the Wayland `app_id` is the Flatpak app id, and the title bar
+  keeps the desktop's minimize and maximize buttons. See [Flathub](/docs/flathub#where-it-works).
+- **Preferences survive a restart inside a Flatpak** (#908). `java.util.prefs`, behind
+  multiplatform-settings' `Settings()`, wrote to a temporary home; it now writes to the app's
+  persisted `~/.var/app/<app id>/config`. See [Flathub](/docs/flathub#inside-the-sandbox).
+- **HTTPS trusts the user's CAs inside a Flatpak** (#907). `native-ssl` reads the CAs installed on
+  the host (a company proxy, a filter) through p11-kit, where the sandbox only had the runtime's.
+  See [native-ssl](/docs/performance/native-ssl).
+- **Linux notifications go through the portal inside a Flatpak** (#918). No manifest permission is
+  needed, as Flathub requires. See [Linux notifications](/docs/os/notifications/linux#notes).
+- **A Flathub icon larger than 512 px no longer fails the Flatpak build** (#909).
+- **Wrap-content windows show at their measured size** (#868, #532) instead of flashing at the
+  fallback size. See [Size a window to its
+  content](/docs/windows/window-state#size-a-window-to-its-content).
+- **`dmg.sign = true` signs the DMG** (#855). See [Package a
+  DMG](/docs/packaging/macos#package-a-dmg).
+- **Linux desktop entries keep the display name** (#801).
+- **ProGuard release builds pass verification** (#794). The default rules turn off return-type
+  specialization, which caused `VerifyError: Bad return type`.
+- **One package rebuild per changed format** (#846).
+- **One `libGLESv2` on Windows** (#843).
+- **XWayland: rounded corners stay transparent** (#884). The EGL child surface gets a 32-bit visual
+  on GNOME under `GDK_BACKEND=x11`, instead of black corners.
+- **Windows: a drag ends only at the release that ended it** (#885). A mouse move delivered after
+  the release no longer shifts where a tab drops.
+- **Updater**: SemVer build metadata is ignored (#771), `GenericProvider` allows `http` only on
+  loopback hosts (#742), manifest file names cannot escape the staging directory (#740), the DEB/RPM
+  update script quotes its paths (#741), and full downloads are hashed while written (#780).
+- **Partial redraw repaints layers a layout-phase write invalidates** (#831), and a popup closed
+  during layout no longer throws (#839).
+- **GraalVM**: images no longer embed Skiko twice (#822), static analysis reads multi-release JARs
+  for the image's JDK (#861), C interop natives stay out of JNI metadata (#862), and the Linux strip
+  no longer races its copies (#800).
+- **Windows: `cpuInfo()` reads per-CPU counters through PDH** (#867) instead of a slow WMI query.
+- **Linux**: recursive `fs-watcher` watches no longer overflow the inotify queue (#851),
+  notifications keep emoji (#849), `system-color` stops watching when the session bus disconnects
+  (#783), and no on-screen keyboard opens without a text field (#850).
+- **Linux touchscreens** (#813, #814, #815): a drag no longer registers as a tap plus a press, and
+  queued touches no longer play on after the fingers lift.
+- **Wayland: a click on a tab under its hover card stays a click** (#803).
+- **macOS: `Dispatchers.Main.immediate` runs inline from UI callbacks** (#852, #829).
+- **Windows rendering** (#761, #764, #873, #874): clean frames are paced to the display, windows
+  overhanging the desktop present through a DirectComposition mirror, animations keep running during
+  a modal move or resize, and a drag ends at the OS release point.
+- **Control-click is a secondary click on macOS** (#737), in windows and native popups, so
+  `ContextMenuArea` and text-field menus open on it.
+- **AWT fonts in macOS GraalVM bundles** (#735). `java.awt.Font` no longer fails with `Problem
+  reading font data`, which crashed Jewel apps at startup. The bundle now ships
+  `Contents/Resources/fontconfig.properties`.
+- **Linux: Xlib is thread-safe on libX11 < 1.8** (#744). Tao calls `XInitThreads` before GTK opens
+  its display, which fixes random `[xcb] Unknown sequence number` crashes on Ubuntu 22.04 and
+  other older distributions.
+- **Linux launcher: no deadlock on early teardown** (#744). Unregistering a quicklist or menu right
+  after registering it no longer hangs.
+- **`TaoWindow.setOuterPosition` rejects unplaceable positions** (#738). NaN, infinity or a value
+  beyond ±1,000,000 dp throws `IllegalArgumentException` naming the values, instead of aborting
+  the process in AppKit.
+- **One `TaoGpuRenderContext` per surface** (#752). Every `rememberTaoGpuRenderContext()` call on
+  a surface returns the same instance, so state keyed on it is shared, such as one Filament engine
+  per window. See [GPU render context](/docs/native-content/gpu-render-context#get-the-context).
+- **macOS: a window created maximized restores to its floating size** (#733) instead of a
+  screen-sized window.
+- **Tabs** (#731, #732): a tear-off after a restore never reuses a restored group id, and a strip
+  no longer crashes when a tab leaves its group while still laid out.
+- **Packaged apps keep the Gradle classpath order** (#729). jpackage sorted the classpath by file
+  name, so a packaged app could load a different copy of a class than `./gradlew run`. Jewel apps
+  failed with `NoSuchMethodError: Job.cancel$default`.
+- **Stale update manifests** (#725). A packaging run deletes the previous `latest*.yml` and lists
+  only artifacts of the packaged version, so clients no longer download an old installer or fail
+  its checksum.
+- **App Store PKG is no longer notarized** (#681).
+- **Windows updates with accented profile paths** (#720). Update scripts are written with a BOM,
+  so Windows PowerShell 5.1 reads them as UTF-8. `consumeUpdateEvent` and `wasJustUpdated` no
+  longer report an update whose install failed.
+- **`jdk.jlink` is filtered out of `includeAllModules`** (#682) on JEP 493 JDKs.
+- **`FsWatcher` shares one native watcher per instance** (#683) and reports macOS renames as
+  `Moved`. See [Handle renames](/docs/lifecycle/fs-watcher#handle-renames).
+- **NSIS** (#718): `deleteAppDataOnUninstall` covers custom GraalVM image names, a
+  `packageName` change reaches the installer, and repackaging no longer fails on the read-only
+  launcher. See [Customize the NSIS installer](/docs/packaging/windows#customize-the-nsis-installer).
+- **Resize without trembling** on macOS, Windows and Linux (#678, #689, #691, #693, #704).
+- **Context menu flyouts** (#651): on Linux the menu maps as an `xdg_popup`, and a second right
+  click moves it. See [Context menus](/docs/os/menus/context-menu#how-the-flyout-behaves-on-screen).
+- **JNI exceptions are logged before they are cleared** (#677).
+- **Window content stays on the UI applier** (#649) when a non-UI composable runs in the
+  `nucleusApplication` scope.
+- **NativeView and TextureView embed fixes** (#659) on all three OSes.
+- **Linux: closed windows no longer stay mapped** after `nucleusApplication` returns (#714).
+
+## What's next
+
+- [Migrate from 1.x](/docs/2.5/migrate/from-1.x) — the plugin id, namespace, and API changes for the 2.0 upgrade.
+- [Quickstart](/docs/start/quickstart) — build and run your first Nucleus app.
+- [GraalVM Native Image](/docs/performance/graalvm) — the native-image pipeline referenced throughout these notes.
+- [Auto-update](/docs/packaging/auto-update) — the updater APIs mentioned across several releases.

@@ -1,0 +1,96 @@
+---
+title: Livrer des mises à jour
+description: Vérifiez une nouvelle version au lancement, téléchargez-la, proposez un redémarrage, et testez tout le parcours en local avant de publier.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+L'app interroge les GitHub Releases au lancement, télécharge une version plus récente en arrière-plan
+et propose de redémarrer. La CI publie chaque release avec les fichiers de métadonnées que lit
+l'updater.
+
+## Ajouter les modules
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("dev.nucleusframework:nucleus.updater-runtime:<version>")
+    implementation("dev.nucleusframework:nucleus.notification-common:<version>")
+}
+```
+
+## Vérifier, télécharger, proposer un redémarrage
+
+```kotlin
+val updater = NucleusUpdater {
+    provider = GitHubProvider(owner = "myorg", repo = "myapp")
+}
+
+fun main(args: Array<String>) = nucleusApplication(args) {
+    LaunchedEffect(Unit) {
+        val result = updater.checkForUpdates()
+        if (result !is UpdateResult.Available) return@LaunchedEffect
+
+        var installer: File? = null
+        updater.downloadUpdate(result.info).collect { progress ->
+            progress.file?.let { installer = it }
+        }
+        val file = installer ?: return@LaunchedEffect
+
+        notification(title = "Mise à jour prête", message = "Redémarrez pour terminer la mise à jour") {
+            button("Redémarrer") { updater.installAndRestart(file) }
+        }.send()
+    }
+
+    Window(onCloseRequest = ::exitApplication, title = "My App") { App() }
+}
+```
+
+`checkForUpdates()` renvoie `NotAvailable` pour les formats gérés par un store (PKG App Store,
+AppX/MSIX, Snap, Flatpak) : le store les met à jour. Sur une installation NSIS par utilisateur,
+`installAndRestart` installe pendant que l'app reste à l'écran.
+
+<Callout type="warn" title="Livrez un ZIP sur macOS">
+L'updater remplace le `.app` à partir du ZIP de la release. Ajoutez `TargetFormat.Zip` à côté de
+`TargetFormat.Dmg` ou `TargetFormat.Pkg`.
+</Callout>
+
+## Tester avant de publier
+
+Simulez une mise à jour sans release :
+
+```shell
+./gradlew run -Pnucleus.updater.simulate=update
+./gradlew run -Pnucleus.updater.simulate=download-error
+```
+
+Puis pointez l'app vers un build local pour lancer le vrai téléchargement et la vraie installation :
+
+```shell
+./gradlew packageNsis
+./gradlew run -Pnucleus.updater.feedUrl=build/compose/binaries/main/nsis
+```
+
+## Publier depuis la CI
+
+`generate-update-yml` écrit les fichiers `latest*.yml` que lit l'updater, et `publish-release`
+les envoie avec les installeurs :
+
+```yaml
+- uses: NucleusFramework/Nucleus/.github/actions/generate-update-yml@main
+  with:
+    artifacts-path: artifacts
+    version: ${{ env.VERSION }}
+    channel: ${{ env.CHANNEL }} # latest, beta, or alpha
+- uses: NucleusFramework/Nucleus/.github/actions/publish-release@main
+  with:
+    artifacts-path: artifacts
+    tag: ${{ env.TAG }}
+    release-type: ${{ env.RELEASE_TYPE }} # release, draft, or prerelease
+```
+
+## Et ensuite
+
+- [Auto-update](/docs/packaging/auto-update) : canaux, téléchargements différentiels, installations échouées.
+- [Tester les mises à jour](/docs/packaging/test-updates) : une app installée, et des tests automatisés avec `UpdateFeedServer`.
+- [CI/CD](/docs/packaging/ci-cd) : le workflow complet de build, signature et release.
+- [Signature du code](/docs/packaging/code-signing) : signez les installeurs que vous livrez.
