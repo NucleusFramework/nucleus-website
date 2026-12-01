@@ -14,7 +14,8 @@ const TEXT = {
     count: (n: number) => `${n} module pages`,
     none: 'No module matches these filters.',
     plugin: 'Gradle plugin required',
-    window: 'Nucleus window required',
+    pluginSoft: 'Gradle plugin recommended',
+    window: 'Window runtime required',
   },
   fr: {
     search: 'Filtrer les modules',
@@ -24,7 +25,8 @@ const TEXT = {
     count: (n: number) => `${n} pages de modules`,
     none: 'Aucun module ne correspond à ces filtres.',
     plugin: 'Plugin Gradle requis',
-    window: 'Fenêtre Nucleus requise',
+    pluginSoft: 'Plugin Gradle recommandé',
+    window: 'Window runtime requis',
   },
 } as const;
 
@@ -86,6 +88,7 @@ export function ModuleCatalogView({ entries, lang }: { entries: CatalogEntry[]; 
                   <span className="mcat-cat">{e.category}</span>
                   {e.platforms.map((p) => <span key={p} className="mcat-badge">{p}</span>)}
                   {e.plugin === 'required' && <span className="mcat-need">{t.plugin}</span>}
+                  {e.plugin === 'recommended' && <span className="mcat-soft">{t.pluginSoft}</span>}
                   {e.windowRuntime === 'required' && <span className="mcat-need">{t.window}</span>}
                 </span>
               </a>

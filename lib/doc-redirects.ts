@@ -23,6 +23,7 @@ export const LATEST_DOC_REDIRECTS: Record<string, string> = {
   'concepts/backends': 'migrate/from-2.x',
   'performance/native-access': 'performance/graalvm/automatic-metadata',
   'concepts/runtimes': 'performance',
+  'concepts/modules': 'modules',
   'why-nucleus': '',
   'start/project-setup': 'start/install',
   'multi-window': 'tool-windows',

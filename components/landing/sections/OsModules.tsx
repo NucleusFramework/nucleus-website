@@ -37,7 +37,7 @@ export function OsModules({ lang }: OsModulesProps) {
           <span className="osm-carte-stat">
             <strong>{MODULE_STATS.standalone}</strong> {pick(osModulesT.standalone, lang)}
           </span>
-          <Link href={`${base}/docs/concepts/modules`} className="osm-carte-link">
+          <Link href={`${base}/docs/modules`} className="osm-carte-link">
             {pick(osModulesT.requirements, lang)}
           </Link>
         </div>
@@ -104,7 +104,7 @@ export function OsModules({ lang }: OsModulesProps) {
         </div>
 
         <div className="osm-cta">
-          <Link href={`${base}/docs/concepts/modules`} className="btn btn-ghost">
+          <Link href={`${base}/docs/modules`} className="btn btn-ghost">
             {pick(osModulesT.cta, lang)}
           </Link>
         </div>
