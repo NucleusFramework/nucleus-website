@@ -136,7 +136,6 @@ export const showcaseT = {
     { label: { en: 'Native Wayland, fractional scaling', fr: 'Wayland natif, mise à l\'échelle fractionnaire' }, docs: 'windows/linux-wayland' },
     { label: { en: 'Screen readers', fr: 'Lecteurs d\'écran' }, docs: 'input/accessibility' },
   ] as Array<{ label: Bi<string>; docs: string }>,
-  stars: { en: 'stars', fr: 'étoiles' } as Bi<string>,
   kinds: {
     ketch: { en: 'Download manager', fr: 'Gestionnaire de téléchargements' },
     pipixiv: { en: 'Pixiv client', fr: 'Client Pixiv' },

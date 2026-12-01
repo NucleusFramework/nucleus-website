@@ -1,7 +1,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { type Lang, heroT, pick, showcaseT } from '@/lib/landing-i18n';
-import { asset, formatStarCount } from '@/lib/site';
+import { asset } from '@/lib/site';
 
 interface ShowcaseProps {
   lang: Lang;
@@ -12,26 +12,25 @@ type Platform = 'Desktop' | 'Android' | 'iOS' | 'Web';
 /**
  * Apps whose latest desktop release depends on the Nucleus window (decorated-window-tao /
  * nucleus-application), checked 2026-12-01 against each tagged release. Platforms are the ones each
- * project says it ships; stars are the GitHub count on that date.
+ * project says it ships.
  */
 const APPS: Array<{
   id: string;
   name: string;
   href: string;
   platforms: Platform[];
-  stars?: number;
   w: number;
   h: number;
-  /** Card size, by how much the screenshot shows: polished multi-device shots large. */
+  /** Card size: the two flagship apps large, the others medium. */
   size: 'large' | 'medium';
   /** The release workflow packages a GraalVM native image (packageGraalvm* / createGraalvmNativeDistributable). */
   graalvm?: boolean;
 }> = [
-  { id: 'ketch', name: 'Ketch', href: 'https://github.com/linroid/Ketch', platforms: ['Desktop', 'Android', 'iOS', 'Web'], stars: 588, w: 1400, h: 700, size: 'large' },
-  { id: 'pipixiv', name: 'PiPixiv', href: 'https://pipixiv.com', platforms: ['Desktop', 'Android', 'iOS'], stars: 299, w: 1400, h: 1120, size: 'large' },
-  { id: 'spotube', name: 'Spotube', href: 'https://spotube.org', platforms: ['Desktop', 'Android'], stars: 51059, w: 1400, h: 1035, size: 'medium', graalvm: true },
-  { id: 'hammer', name: 'Hammer', href: 'https://hammer.ink', platforms: ['Desktop', 'Android'], stars: 826, w: 1400, h: 788, size: 'medium' },
-  { id: 'qplayer', name: 'QPlayer', href: 'https://github.com/TIMER-err/qplayer', platforms: ['Desktop', 'Android'], stars: 552, w: 1400, h: 746, size: 'medium', graalvm: true },
+  { id: 'spotube', name: 'Spotube', href: 'https://spotube.org', platforms: ['Desktop', 'Android'], w: 1400, h: 1035, size: 'large', graalvm: true },
+  { id: 'ketch', name: 'Ketch', href: 'https://github.com/linroid/Ketch', platforms: ['Desktop', 'Android', 'iOS', 'Web'], w: 1400, h: 700, size: 'large' },
+  { id: 'pipixiv', name: 'PiPixiv', href: 'https://pipixiv.com', platforms: ['Desktop', 'Android', 'iOS'], w: 1400, h: 1120, size: 'medium' },
+  { id: 'hammer', name: 'Hammer', href: 'https://hammer.ink', platforms: ['Desktop', 'Android'], w: 1400, h: 788, size: 'medium' },
+  { id: 'qplayer', name: 'QPlayer', href: 'https://github.com/TIMER-err/qplayer', platforms: ['Desktop', 'Android'], w: 1400, h: 746, size: 'medium', graalvm: true },
 ];
 
 // Also on the Nucleus window, listed by name below the cards.
@@ -84,11 +83,6 @@ export function Showcase({ lang }: ShowcaseProps) {
                   <span className="showcase-name">{app.name}</span>
                   <span className="showcase-kind">{pick(showcaseT.kinds[app.id], lang)}</span>
                 </div>
-                {app.stars !== undefined && (
-                  <span className="showcase-stars" title={`${app.stars} ${pick(showcaseT.stars, lang)}`}>
-                    ★ {formatStarCount(app.stars)}
-                  </span>
-                )}
               </div>
               <ul className="showcase-platforms" role="list">
                 {app.platforms.map((p) => <li key={p}>{p}</li>)}
