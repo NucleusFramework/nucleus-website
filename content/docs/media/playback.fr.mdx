@@ -1,0 +1,112 @@
+---
+title: Contrôle de lecture
+description: Playlists avec répétition et lecture aléatoire, seeks exacts ou sur image clé, vitesse et hauteur, saut des silences, loudness, égaliseur et statistiques de lecture.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Tout ce qui figure sur cette page se trouve dans l'état de lecture. `VideoPlayerState` expose
+directement les playlists, les modes de seek et les statistiques ; les effets audio sont sur
+`MediaPlaybackState`, que vous atteignez par `AudioPlayer.playback`, ou par
+`(player as DefaultVideoPlayerState).playback` pour un lecteur vidéo.
+
+```kotlin
+val playback = audioPlayer.playback                          // un AudioPlayer
+val playback = (player as DefaultVideoPlayerState).playback  // un VideoPlayerState
+```
+
+## Playlists
+
+```kotlin
+player.setPlaylist(
+    listOf(
+        MediaItem("https://example.com/01.mp3", title = "Intro", artist = "Nucleus"),
+        MediaItem("https://example.com/02.mp3", title = "Chapitre 1"),
+    ),
+)
+player.repeatMode = RepeatMode.ALL      // OFF, ONE (comme loop) ou ALL
+player.shuffle = true                   // chaque élément une fois par tour, l'actuel en premier
+player.next()
+player.previous()                       // l'élément précédent dans les 3 premières s, sinon retour au début
+player.skipTo(1)
+player.onItemChanged = { index -> /* currentIndex a changé */ }
+```
+
+À la fin d'un élément, le suivant démarre ; `onPlaybackEnded` n'est appelé qu'à la fin du dernier.
+L'élément suivant est préparé 3 secondes avant la fin, donc l'enchaînement est presque sans
+blanc : ExoPlayer le poursuit dans sa propre playlist, les autres moteurs basculent sur une
+session préparée d'avance. Un `MediaItem` porte le titre, l'artiste et la pochette qu'affiche la
+[session système](/docs/media/system-session), et ses propres en-têtes de requête.
+
+## Modes de seek
+
+```kotlin
+player.seekMode = SeekMode.CLOSEST_SYNC   // ou SeekMode.EXACT, le défaut
+```
+
+`EXACT` affiche l'image qui contient la cible. `CLOSEST_SYNC` affiche l'image clé la plus proche,
+sans décoder les images qui la précèdent : le seek rapide d'un curseur qu'on fait glisser. Une
+fois arrivé, la position passe à cette image clé.
+
+<Callout type="info">
+Les seeks sur image clé demandent la prise en charge du moteur : ExoPlayer l'a, Firefox et Safari
+aussi via `fastSeek`. Chrome et Media Foundation continuent de chercher exactement en
+`CLOSEST_SYNC`.
+</Callout>
+
+## Vitesse et hauteur
+
+```kotlin
+player.playbackSpeed = 1.5f
+playback.preservesPitch = false     // la hauteur suit la vitesse, comme une bande magnétique
+```
+
+`preservesPitch` vaut `true` par défaut : les voix restent naturelles à toute vitesse. Media
+Foundation n'a pas ce réglage et garde son propre comportement.
+
+## Sauter les silences
+
+```kotlin
+playback.skipSilence = true
+```
+
+Les passages silencieux sont raccourcis (podcasts, cours). ExoPlayer seulement ; il garde une
+fraction de chaque silence et fige la position pendant qu'il en analyse un, puis saute au-delà.
+
+## Loudness et égaliseur
+
+```kotlin
+playback.loudnessGainDb = 6f                       // de 0 à MAX_LOUDNESS_GAIN_DB (20)
+playback.equalizer = listOf(
+    EqualizerBand(frequencyHz = 60f, gainDb = 4f),
+    EqualizerBand(frequencyHz = 3_000f, gainDb = -3f),
+)
+playback.equalizer = emptyList()                   // plat
+```
+
+Le gain de loudness va au-delà du 1 de `volume`, pour les médias trop faibles. Chaque bande est un
+filtre en cloche d'environ une octave à la fréquence demandée, ±15 dB au plus. Le traitement est
+le même sur toutes les plateformes et mesuré en sortie, identique à 0,05 dB près : un effet audio
+de Nucleus dans Media Foundation, un `AudioProcessor` dans la chaîne audio d'ExoPlayer, un graphe
+WebAudio sur le web. Les deux réglages sont conservés d'un média à l'autre.
+
+<Callout type="warn" title="Web : CORS">
+Sur le web, le premier effet fait passer l'élément par WebAudio, qui rend muet un média d'une
+autre origine si celle-ci n'autorise pas le CORS.
+</Callout>
+
+## Statistiques
+
+```kotlin
+val stats = player.stats    // un instantané : relisez-le
+stats.renderedFrames        // images affichées depuis l'ouverture du média
+stats.droppedFrames
+stats.bufferedAheadMs       // média chargé au-delà de la position
+```
+
+Lisez-le à chaque appel ; ce n'est pas un état Compose.
+
+## Et ensuite
+
+- [Hors ligne](/docs/media/offline) : télécharger un média et le lire sans réseau.
+- [Session système](/docs/media/system-session) : afficher la playlist dans les contrôles média du système.

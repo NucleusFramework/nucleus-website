@@ -1,0 +1,81 @@
+---
+title: Platform support
+description: What each platform's engine does differently from the media player's contract, as the conformance scenarios measure it.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+The same conformance scenarios run against every engine: on Windows, macOS, an Android phone, the
+iOS simulator and Chrome. Where an engine cannot follow a rule, the scenario reports a deviation
+instead of hiding it. This page lists them.
+
+## Engines
+
+| Platform | Engine | Rendering |
+| -------- | ------ | --------- |
+| Windows | Media Foundation (`IMFMediaEngine`) | A shared Direct3D 11 texture, no CPU copy |
+| macOS | AVFoundation (`AVPlayer`) | An IOSurface drawn by Metal, no CPU copy |
+| Android | Media3 ExoPlayer | A `TextureView` |
+| iOS | AVFoundation (`AVPlayer`) | A Metal layer |
+| Web | `<video>`, hls.js, dash.js | A WebGL texture drawn by Compose (Compose 1.13+) |
+| Linux | — | Not supported yet: opening a media reports an error |
+
+## Features by platform
+
+| Feature | Windows | Android | Web | macOS / iOS |
+| ------- | ------- | ------- | --- | ----------- |
+| Files: MP4, MP3, AAC, FLAC, WAV | ✓ | ✓ | ✓ | ✓ |
+| HLS | ✓ | ✓ | ✓ | ✓ |
+| DASH | ✓ | ✓ | ✓ | — |
+| Smooth Streaming | — | ✓ | ✓ | — |
+| Track selection | Audio only, see below | ✓ | ✓ | ✓ |
+| Subtitles carried by a stream | — | ✓ | ✓ | ✓ |
+| Timed metadata | — | ✓ | ✓ | Not checked |
+| Key-frame seeks (`CLOSEST_SYNC`) | Exact instead | ✓ | Firefox, Safari | Not checked |
+| `preservesPitch` | Fixed behaviour | ✓ | ✓ | Not checked |
+| `skipSilence` | — | ✓ | — | — |
+| Loudness and equalizer | ✓ | ✓ | ✓ (CORS) | Not checked |
+| Thumbnails | ✓ | ✓ | Files only | — |
+| Offline: files and HLS | ✓ | ✓ | ✓ | macOS not checked, iOS — |
+| Offline: DASH and Smooth Streaming | — | ✓ | — | — |
+| Picture-in-picture | — | ✓ | — | iOS ✓ |
+
+"Not checked" means the feature exists in the shared code but its scenarios have not run on
+that platform yet.
+
+## Windows: Media Foundation
+
+- **Adaptive streams show one video track.** Media Foundation's HLS and DASH sources adapt the
+  variants themselves: `tracks` lists the variant on screen only, and none can be locked.
+- **Alternate audio renditions are listed but the default plays.** The engine accepts a selection
+  and keeps the default rendition.
+- **No subtitles carried by a stream.** External SRT and WebVTT files work.
+- **A missing segment is played over.** Its HLS and DASH sources fetch with their own HTTP stack
+  and report nothing when a segment fails: playback goes on to the end without an error.
+- **A live seek lands on the start of a segment**, not on the frame.
+- **No timed metadata, no key-frame seeks, no silence skipping, no pitch setting.**
+- **No Smooth Streaming**: opening one reports an error at once.
+
+## Android: ExoPlayer
+
+- **Smooth Streaming seeks right after opening.** The manifest has no frame rate and ExoPlayer
+  shows the first frame at or after a target: until playback has shown the frame interval, a
+  paused seek between two frame starts shows the next frame.
+- **Skipping silences holds the position** while ExoPlayer analyses a silent passage, then jumps
+  past it.
+
+## Web
+
+- **Chrome has no key-frame seek** (`fastSeek`): `CLOSEST_SYNC` seeks exactly.
+- **Loudness and equalizer route the element through WebAudio**, which plays media from another
+  origin silently unless it allows CORS.
+- **Thumbnails** work for files the element plays, not HLS or DASH.
+- **Timed ID3 in HLS** arrives within a `timeupdate` (about 250 ms) of its time.
+- **No silence skipping.**
+
+<Callout type="info" title="How it is checked">
+Each video fixture paints its frame number in its bottom band, so a read-back of the screen says
+exactly which frame is shown. The scenarios also compare state traces (loading, playing, paused,
+ended, errors) and latency budgets. They live in the Nucleus repository, under
+`examples/media-player-conformance`.
+</Callout>

@@ -27,6 +27,10 @@ const DESKTOP_ONLY: Array<[RegExp, Platform[]]> = [
   [/-linux$|^flatpak$|^freedesktop-icons$/, ['Linux']],
   [/^widget-ios$/, []],
   [/^speech-recognition$|^widget-runtime$/, ['macOS', 'Windows']],
+  // No Linux engine yet; DASH plays natively on Windows only, Smooth Streaming on no desktop.
+  [/^media-(engine|player|hls|session)$|^audio-player$/, ['macOS', 'Windows']],
+  [/^media-dash$/, ['Windows']],
+  [/^media-smoothstreaming$/, []],
 ];
 
 // Kotlin Multiplatform modules: targets beyond the desktop, from each module's build.
@@ -37,6 +41,13 @@ const MOBILE_WEB: Record<string, Platform[]> = {
   'speech-recognition': ['Android', 'iOS'],
   'widget-runtime': ['Android', 'iOS'],
   'widget-ios': ['iOS'],
+  'media-engine': ['Android', 'iOS', 'Web'],
+  'media-player': ['Android', 'iOS', 'Web'],
+  'audio-player': ['Android', 'iOS', 'Web'],
+  'media-hls': ['Android', 'iOS', 'Web'],
+  'media-dash': ['Android', 'Web'],
+  'media-smoothstreaming': ['Android', 'Web'],
+  'media-session': ['Android', 'iOS', 'Web'],
 };
 
 // Pages documenting a multiplatform library without a <ModuleRequirements> block.

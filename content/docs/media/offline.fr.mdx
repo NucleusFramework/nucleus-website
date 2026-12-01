@@ -1,0 +1,65 @@
+---
+title: Hors ligne
+description: Téléchargez une vidéo, un épisode ou un flux HLS entier avec MediaDownloads, suivez la progression, et lisez-le depuis l'appareil sans réseau.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+`MediaDownloads` garde des médias sur l'appareil. Une fois une URI stockée, un lecteur qui ouvre
+cette même URI lit la copie stockée, réseau ou pas ; rien ne change dans le code de votre lecteur.
+Les téléchargements survivent au redémarrage de l'app.
+
+<ModuleRequirements module="media-engine" />
+
+## Télécharger
+
+```kotlin
+MediaDownloads.download("https://example.com/hls/master.m3u8")
+MediaDownloads.download(url, headers = mapOf("Authorization" to "Bearer $token"))
+```
+
+`download` rend la main tout de suite. Un fichier est stocké en entier ; un flux HLS avec chaque
+variante, rendu audio, segment d'initialisation, clé et segment que ses playlists référencent.
+L'appeler à nouveau pour une URI déjà stockée ou en cours ne fait rien ; un téléchargement échoué
+repart de zéro.
+
+## Suivre la progression
+
+`downloads` est un `StateFlow` de tous les téléchargements :
+
+```kotlin
+val downloads by MediaDownloads.downloads.collectAsState()
+downloads.forEach { d ->
+    // d.uri, d.state (QUEUED, DOWNLOADING, COMPLETED, FAILED),
+    // d.bytesDownloaded, d.totalBytes (-1 tant qu'inconnu), d.error
+}
+```
+
+Le total d'un flux est inconnu jusqu'à la fin. Un téléchargement interrompu par la fermeture de
+l'app revient en `FAILED` ; relancez-le pour le reprendre.
+
+## Lire et supprimer
+
+```kotlin
+player.openUri("https://example.com/hls/master.m3u8")   // la copie stockée, si COMPLETED
+MediaDownloads.remove(url)                               // l'arrête et supprime les fichiers
+```
+
+## Où c'est stocké
+
+| Plateforme | Stockage |
+| ---------- | -------- |
+| Android | Le `DownloadManager` de Media3, dans un cache dédié sous les fichiers de l'app ; le lecteur lit à travers lui |
+| Desktop | Le dossier de données de l'app : `%LOCALAPPDATA%\<appId>\media-downloads` sous Windows, `~/Library/Application Support/<appId>/media-downloads` sous macOS. La propriété système `nucleus.media.downloadsDir` le remplace |
+| Web | Le Cache Storage du navigateur, la liste dans `localStorage` |
+
+<Callout type="info" title="Formats">
+Android télécharge aussi DASH et Smooth Streaming, via leurs modules. Sur desktop et sur le web,
+un téléchargement DASH ou Smooth Streaming échoue plutôt que de stocker le manifeste seul. iOS n'a
+pas encore de téléchargements (ils échouent).
+</Callout>
+
+## Et ensuite
+
+- [Streaming](/docs/media/streaming) : les formats qu'un téléchargement peut contenir.
+- [Support par plateforme](/docs/media/platform-support) : toutes les différences entre plateformes.

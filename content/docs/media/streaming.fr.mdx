@@ -1,0 +1,108 @@
+---
+title: Streaming
+description: Lisez HLS, MPEG-DASH et Smooth Streaming, le direct avec une fenêtre DVR, les langues audio, les variantes vidéo, les sous-titres, les en-têtes de requête et les métadonnées temporelles.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Les formats de streaming suivent toutes les règles d'un fichier : positions exactes, l'image qui
+contient la cible d'un seek à l'écran quel que soit le segment, une seule fin, les mêmes erreurs.
+Chaque format est un module : ajoutez-le et les lecteurs ouvrent ses URL.
+
+<ModuleRequirements module="media-hls media-dash media-smoothstreaming" />
+
+## Ajouter un format
+
+| Format | Module | Android | Web | Windows | macOS / iOS |
+| ------ | ------ | ------- | --- | ------- | ----------- |
+| HLS (`.m3u8`) | `media-hls` | `media3-exoplayer-hls` | hls.js sur MSE | Media Foundation | AVFoundation |
+| MPEG-DASH (`.mpd`) | `media-dash` | `media3-exoplayer-dash` | dash.js | Media Foundation | — |
+| Smooth Streaming (`.ism/Manifest`) | `media-smoothstreaming` | `media3-exoplayer-smoothstreaming` | dash.js + son plugin MSS | — | — |
+
+```kotlin title="build.gradle.kts"
+commonMain.dependencies {
+    implementation("dev.nucleusframework:nucleus.media-hls:<version>")
+    implementation("dev.nucleusframework:nucleus.media-dash:<version>")
+}
+```
+
+Sur desktop et iOS, les modules n'embarquent rien : la plateforme lit le format nativement. Sur le
+web, hls.js et dash.js ne sont chargés qu'au premier flux.
+
+```kotlin
+player.openUri("https://example.com/live/master.m3u8")
+```
+
+## Le direct
+
+Une playlist sans fin est un direct : `duration` vaut 0 et `isLive` vaut `true`. Quand le flux
+garde une fenêtre de seek (DVR), elle vaut `seekableStartMs..seekableEndMs` ; le curseur la couvre
+et un seek dans la fenêtre tombe exactement, borné au bord du direct. Sans fenêtre, les seeks sont
+ignorés.
+
+```kotlin
+if (player.isLive) {
+    Text("EN DIRECT")
+    Slider(value = player.sliderPos, onValueChange = { player.seekTo(it) }, valueRange = 0f..1000f)
+}
+```
+
+## Pistes et sous-titres
+
+`tracks` liste les langues audio, les variantes vidéo et les pistes de sous-titres du flux
+(`MediaTrack` : type, libellé, langue, taille, débit, `selected`) :
+
+```kotlin
+val french = player.tracks.first { it.type == TrackType.AUDIO && it.language == "fr" }
+player.selectTrack(french)
+
+val subtitles = player.tracks.first { it.type == TrackType.TEXT }
+player.selectTrack(subtitles)           // les cues arrivent dans player.cues, dessinées par la surface
+
+player.clearTrackSelection(TrackType.VIDEO)   // retour à l'adaptatif
+player.clearTrackSelection(TrackType.TEXT)    // sous-titres coupés
+```
+
+L'audio par défaut du flux est lu en premier, tel que le flux le désigne (`DEFAULT=YES`, le rôle
+DASH `main`), sur toutes les plateformes : Android ne choisit pas à la place une piste dans les
+langues de l'appareil. Les sous-titres restent coupés tant qu'aucun n'est choisi. Une variante
+vidéo est `selected` quand c'est celle à l'écran.
+
+## En-têtes de requête
+
+Les en-têtes accompagnent chaque requête de la source : la playlist, les segments, les clés.
+
+```kotlin
+player.openUri(url, headers = mapOf("Authorization" to "Bearer $token"))
+```
+
+Chaque plateforme s'y prend à sa façon : la source HTTP d'ExoPlayer, les points d'accroche de
+hls.js et dash.js, un fetch pour un fichier simple sur le web, et sur desktop un proxy local dans
+la JVM, puisque Media Foundation et AVFoundation ne prennent pas d'en-têtes. Un serveur qui répond
+4xx sans eux donne une `SourceError` ; un 4xx HTTP n'est jamais retenté.
+
+## Métadonnées temporelles
+
+Les événements portés par le flux arrivent quand la lecture les atteint, une fois, sur le thread
+principal :
+
+```kotlin
+val playback = (player as DefaultVideoPlayerState).playback
+playback.onTimedMetadata = { event ->
+    // event.schemeIdUri, event.value, event.id, event.data, event.presentationTimeMs
+}
+```
+
+Deux supports sont livrés : les événements d'un `EventStream` DASH, et les cadres texte ID3 d'un
+flux HLS (ID3 temporisé, `ID3_SCHEME`, avec l'id du cadre dans `value` et une description TXXX
+dans `id`).
+
+<Callout type="info">
+Media Foundation n'expose aucun événement de flux : sous Windows, `onTimedMetadata` n'est jamais
+appelé. `EXT-X-DATERANGE` en HLS n'est pas livré.
+</Callout>
+
+## Et ensuite
+
+- [Hors ligne](/docs/media/offline) : télécharger un flux et le lire sans réseau.
+- [Support par plateforme](/docs/media/platform-support) : ce que Media Foundation fait différemment avec les flux.

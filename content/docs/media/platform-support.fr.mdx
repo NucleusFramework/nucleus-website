@@ -1,0 +1,83 @@
+---
+title: Support par plateforme
+description: Ce que le moteur de chaque plateforme fait différemment du contrat du lecteur média, tel que le mesurent les scénarios de conformité.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Les mêmes scénarios de conformité tournent contre chaque moteur : sous Windows, macOS, sur un
+téléphone Android, le simulateur iOS et Chrome. Quand un moteur ne peut pas suivre une règle, le
+scénario signale un écart au lieu de le cacher. Cette page les liste.
+
+## Moteurs
+
+| Plateforme | Moteur | Rendu |
+| ---------- | ------ | ----- |
+| Windows | Media Foundation (`IMFMediaEngine`) | Une texture Direct3D 11 partagée, sans copie CPU |
+| macOS | AVFoundation (`AVPlayer`) | Une IOSurface dessinée par Metal, sans copie CPU |
+| Android | Media3 ExoPlayer | Une `TextureView` |
+| iOS | AVFoundation (`AVPlayer`) | Une couche Metal |
+| Web | `<video>`, hls.js, dash.js | Une texture WebGL dessinée par Compose (Compose 1.13+) |
+| Linux | — | Pas encore pris en charge : ouvrir un média signale une erreur |
+
+## Fonctions par plateforme
+
+| Fonction | Windows | Android | Web | macOS / iOS |
+| -------- | ------- | ------- | --- | ----------- |
+| Fichiers : MP4, MP3, AAC, FLAC, WAV | ✓ | ✓ | ✓ | ✓ |
+| HLS | ✓ | ✓ | ✓ | ✓ |
+| DASH | ✓ | ✓ | ✓ | — |
+| Smooth Streaming | — | ✓ | ✓ | — |
+| Choix des pistes | Audio seulement, voir plus bas | ✓ | ✓ | ✓ |
+| Sous-titres portés par un flux | — | ✓ | ✓ | ✓ |
+| Métadonnées temporelles | — | ✓ | ✓ | Non vérifié |
+| Seeks sur image clé (`CLOSEST_SYNC`) | Exact à la place | ✓ | Firefox, Safari | Non vérifié |
+| `preservesPitch` | Comportement fixe | ✓ | ✓ | Non vérifié |
+| `skipSilence` | — | ✓ | — | — |
+| Loudness et égaliseur | ✓ | ✓ | ✓ (CORS) | Non vérifié |
+| Miniatures | ✓ | ✓ | Fichiers seulement | — |
+| Hors ligne : fichiers et HLS | ✓ | ✓ | ✓ | macOS non vérifié, iOS — |
+| Hors ligne : DASH et Smooth Streaming | — | ✓ | — | — |
+| Picture-in-picture | — | ✓ | — | iOS ✓ |
+
+« Non vérifié » signifie que la fonction existe dans le code commun mais que ses scénarios n'ont
+pas encore tourné sur cette plateforme.
+
+## Windows : Media Foundation
+
+- **Les flux adaptatifs n'affichent qu'une piste vidéo.** Les sources HLS et DASH de Media
+  Foundation adaptent elles-mêmes les variantes : `tracks` ne liste que la variante à l'écran, et
+  aucune ne peut être verrouillée.
+- **Les rendus audio alternatifs sont listés mais le défaut est lu.** Le moteur accepte une
+  sélection et garde le rendu par défaut.
+- **Pas de sous-titres portés par un flux.** Les fichiers SRT et WebVTT externes marchent.
+- **Un segment manquant est sauté.** Ses sources HLS et DASH récupèrent les segments avec leur
+  propre pile HTTP et ne signalent rien quand l'un échoue : la lecture va jusqu'au bout sans erreur.
+- **Un seek en direct tombe au début d'un segment**, pas sur l'image.
+- **Pas de métadonnées temporelles, pas de seek sur image clé, pas de saut des silences, pas de
+  réglage de hauteur.**
+- **Pas de Smooth Streaming** : en ouvrir un signale une erreur tout de suite.
+
+## Android : ExoPlayer
+
+- **Seeks juste après l'ouverture d'un flux Smooth Streaming.** Le manifeste n'a pas de cadence et
+  ExoPlayer affiche la première image à partir de la cible : tant que la lecture n'a pas montré
+  l'intervalle entre images, un seek en pause entre deux débuts d'image affiche l'image suivante.
+- **Sauter les silences fige la position** pendant qu'ExoPlayer analyse un passage silencieux,
+  puis saute au-delà.
+
+## Web
+
+- **Chrome n'a pas de seek sur image clé** (`fastSeek`) : `CLOSEST_SYNC` cherche exactement.
+- **Loudness et égaliseur font passer l'élément par WebAudio**, qui rend muet un média d'une autre
+  origine si celle-ci n'autorise pas le CORS.
+- **Les miniatures** marchent pour les fichiers que l'élément lit, pas pour HLS ni DASH.
+- **L'ID3 temporisé en HLS** arrive dans le `timeupdate` suivant (environ 250 ms) son instant.
+- **Pas de saut des silences.**
+
+<Callout type="info" title="Comment c'est vérifié">
+Chaque fixture vidéo peint son numéro d'image dans sa bande du bas : une relecture de l'écran dit
+exactement quelle image est affichée. Les scénarios comparent aussi des traces d'état
+(chargement, lecture, pause, fin, erreurs) et des budgets de latence. Ils se trouvent dans le dépôt
+Nucleus, sous `examples/media-player-conformance`.
+</Callout>
