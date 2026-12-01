@@ -17,7 +17,7 @@ interface ShippedComponent {
 const COMPONENTS: ShippedComponent[] = [
   {
     api: 'VideoPlayerSurface(state)',
-    // TODO: link the media player docs page once it exists (feat/media-player is not merged yet).
+    docs: 'media',
     pkg: 'dev.nucleusframework:nucleus.media-player',
     name: { en: 'Video player', fr: 'Lecteur vidéo' },
     replaces: ['ExoPlayer', 'AVPlayer', '<video>', 'Media Foundation', 'GStreamer'],
@@ -32,7 +32,7 @@ const COMPONENTS: ShippedComponent[] = [
   {
     api: 'WebView(state)',
     docs: 'webview',
-    pkg: 'dev.nucleusframework:composewebview',
+    pkg: 'dev.nucleusframework:nucleus.webview',
     name: { en: 'WebView', fr: 'WebView' },
     replaces: ['WebView', 'WKWebView', 'iframe', 'WebView2'],
   },

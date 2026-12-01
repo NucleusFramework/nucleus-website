@@ -48,11 +48,11 @@ const MOBILE_WEB: Record<string, Platform[]> = {
   'media-dash': ['Android', 'Web'],
   'media-smoothstreaming': ['Android', 'Web'],
   'media-session': ['Android', 'iOS', 'Web'],
+  webview: ['Android', 'iOS', 'Web'],
 };
 
 // Pages documenting a multiplatform library without a <ModuleRequirements> block.
 const EXTRA_PAGES: Record<string, Platform[]> = {
-  'webview/index.mdx': [...DESKTOP, 'Android', 'iOS', 'Web'],
   'pdf/index.mdx': [...DESKTOP, 'Android', 'iOS', 'Web'],
 };
 

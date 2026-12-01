@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Writes lib/versions.json (gitignored) for MDX `<version>` injection and the
-// <Version/> badge. Independently-versioned modules (tray / pdf / webview / nna)
+// <Version/> badge. Independently-versioned modules (tray / pdf / nna)
 // are fetched from GitHub Releases. **core always comes from lib/nucleus-version.ts**
 // so a docs bump (tag + NUCLEUS_VERSION) is visible before the GitHub Release is
 // published — never leave snippets stuck on a stale GitHub "latest".
@@ -13,7 +13,6 @@ const VER_TS = path.join(process.cwd(), 'lib/nucleus-version.ts');
 const REPOS = {
   tray: 'ComposeNativeTray',
   pdf: 'ComposePdfReader',
-  webview: 'ComposeNativeWebview',
   nna: 'NucleusNativeAccess',
 };
 
