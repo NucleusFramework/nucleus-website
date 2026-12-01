@@ -3,20 +3,17 @@
 import * as React from 'react';
 import { TopNav } from './sections/TopNav';
 import { Hero } from './sections/Hero';
-import { QuickStart } from './sections/QuickStart';
-import { Pitch } from './sections/Pitch';
+import { Showcase } from './sections/Showcase';
+import { Model } from './sections/Model';
 import { ComponentShelf } from './sections/ComponentShelf';
-import { Features } from './sections/Features';
 import { Perf } from './sections/Perf';
-import { NativeParadox } from './sections/NativeParadox';
-import { ShipPipeline } from './sections/ShipPipeline';
-import { StoreSection } from './sections/StoreSection';
+import { OsModules } from './sections/OsModules';
+import { AgentsAI } from './sections/AgentsAI';
+import { Publish } from './sections/Publish';
 import { Faq, FinalCta } from './sections/Faq';
 import { Community } from './sections/Community';
 import { Footer } from './sections/Footer';
 import type { Lang } from '@/lib/landing-i18n';
-
-const ACCENT = '#5B8DEF';
 
 interface LandingPageProps {
   lang?: Lang;
@@ -29,20 +26,16 @@ export function LandingPage({ lang = 'en', stars = null }: LandingPageProps) {
       <a className="skip-link" href="#content">{lang === 'fr' ? 'Aller au contenu' : 'Skip to content'}</a>
       <TopNav lang={lang} />
       <main id="content">
-      {/* What it is → what it looks like → why → what you get → how it runs → how you ship → where you sell. */}
-      <Hero accent={ACCENT} lang={lang} stars={stars} />
-      <QuickStart lang={lang} />
-      <Pitch lang={lang} />
-      <NativeParadox lang={lang} />
-      <Features lang={lang} />
-      <section className="shelf" aria-label={lang === 'fr' ? 'Composants multiplateformes' : 'Multiplatform components'}>
-        <div className="section-inner">
-          <ComponentShelf lang={lang} />
-        </div>
-      </section>
+      {/* What it is → who uses it → one core, native everywhere → what it adds to Compose Desktop, module by module → coding with an agent → proof → publishing. */}
+      <Hero lang={lang} stars={stars} />
+      <Showcase lang={lang} />
+      <Model lang={lang}>
+        <ComponentShelf lang={lang} />
+      </Model>
+      <OsModules lang={lang} />
+      <AgentsAI lang={lang} />
       <Perf lang={lang} />
-      <ShipPipeline lang={lang} />
-      <StoreSection lang={lang} />
+      <Publish lang={lang} />
       <Faq lang={lang} />
       <FinalCta lang={lang} />
       <Community lang={lang} />

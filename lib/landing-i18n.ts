@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { NUCLEUS_VTAG } from './nucleus-version';
+import { MODULE_STATS } from './module-stats';
 
 export type Lang = 'en' | 'fr';
 
@@ -43,41 +44,28 @@ export const heroT = {
   } as Bi<string>,
   h1: {
     en: React.createElement(React.Fragment, null,
-      'Ship desktop with the ',
-      React.createElement('span', { className: 'hero-grad' }, 'Kotlin team'),
-      ' you already have.',
+      'Kotlin Multiplatform, ',
+      React.createElement('span', { className: 'hero-grad' }, 'all the way'),
     ),
     fr: React.createElement(React.Fragment, null,
-      'Shippe le desktop avec l\'équipe ',
-      React.createElement('span', { className: 'hero-grad' }, 'Kotlin'),
-      ' que tu as déjà.',
+      'Kotlin Multiplatform, ',
+      React.createElement('span', { className: 'hero-grad' }, 'jusqu\'au bout'),
     ),
   } as Bi,
-  sub: {
-    en: React.createElement(React.Fragment, null,
-      'Compose Multiplatform draws the UI. Nucleus makes it a real desktop app: native chrome, OS APIs, packaging, and stores. Same Kotlin codebase as your ',
-      React.createElement('span', { className: 'hero-sub-em' }, 'Android'), ', ',
-      React.createElement('span', { className: 'hero-sub-em' }, 'iOS'), ' and ',
-      React.createElement('span', { className: 'hero-sub-em' }, 'web'),
-      ' apps. ',
-      React.createElement('span', { className: 'hero-sub-dim' }, 'No second stack. No JNI circus.'),
-    ),
-    fr: React.createElement(React.Fragment, null,
-      'Compose Multiplatform dessine l\'UI. Nucleus en fait une vraie app desktop : chrome natif, APIs OS, packaging et stores. La même base Kotlin que tes apps ',
-      React.createElement('span', { className: 'hero-sub-em' }, 'Android'), ', ',
-      React.createElement('span', { className: 'hero-sub-em' }, 'iOS'), ' et ',
-      React.createElement('span', { className: 'hero-sub-em' }, 'web'),
-      '. ',
-      React.createElement('span', { className: 'hero-sub-dim' }, 'Pas de seconde stack. Pas de JNI circus.'),
-    ),
-  } as Bi,
-  ctaPrimary: { en: 'Install Nucleus', fr: 'Installer Nucleus' } as Bi<string>,
+  sub: { en: 'Nucleus takes your KMP project the rest of the way: a native desktop app on Windows, macOS and Linux, native modules on Android, iOS and the web, and publishing to the stores. Take one module or the whole framework.', fr: 'Nucleus emmène ton projet KMP jusqu\'au bout : une app desktop native sous Windows, macOS et Linux, des modules natifs sur Android, iOS et le web, et la publication sur les stores. Prends un seul module ou tout le framework.' } as Bi,
+  agentLabel: { en: 'Prompt for your coding agent', fr: 'Prompt pour ton agent de code' } as Bi<string>,
+  agentCopy: { en: 'Copy prompt', fr: 'Copier le prompt' } as Bi<string>,
+  agentCopied: { en: 'Copied', fr: 'Copié' } as Bi<string>,
+  usedBy: { en: 'Used by', fr: 'Utilisé par' } as Bi<string>,
+  usedByWindow: { en: 'Native window', fr: 'Fenêtre native' } as Bi<string>,
+  usedByModules: { en: 'Modules', fr: 'Modules' } as Bi<string>,
+  installLabel: { en: 'build.gradle.kts', fr: 'build.gradle.kts' } as Bi<string>,
+  copy: { en: 'Copy', fr: 'Copier' } as Bi<string>,
+  copied: { en: 'Copied', fr: 'Copié' } as Bi<string>,
+  license: { en: 'MIT licensed', fr: 'Licence MIT' } as Bi<string>,
+  ctaPrimary: { en: 'Start the quickstart', fr: 'Suivre le quickstart' } as Bi<string>,
   ctaSecondary: { en: 'Migrate from Compose Desktop', fr: 'Migrer depuis Compose Desktop' } as Bi<string>,
   stars: { en: 'stars', fr: 'étoiles' } as Bi<string>,
-  coldStart: { en: 'Cold start', fr: 'Démarrage à froid' } as Bi<string>,
-  ram: { en: 'RAM', fr: 'RAM' } as Bi<string>,
-  modules: { en: 'Modules', fr: 'Modules' } as Bi<string>,
-  formats: { en: 'Formats', fr: 'Formats' } as Bi<string>,
 };
 
 // =====================================================================
@@ -109,130 +97,99 @@ export const quickStartT = {
 };
 
 // =====================================================================
-// Pitch
+// Model — one Kotlin core, a native app on every platform
 // =====================================================================
-export const pitchT = {
-  title: {
-    en: React.createElement(React.Fragment, null,
-      'Everywhere else, Kotlin owns the whole platform.', React.createElement('br'),
-      React.createElement('span', { className: 'hero-grad' }, 'Now desktop does too.'),
-    ),
-    fr: React.createElement(React.Fragment, null,
-      'Partout ailleurs, Kotlin règne sur toute la plateforme.', React.createElement('br'),
-      React.createElement('span', { className: 'hero-grad' }, 'Le desktop aussi, maintenant.'),
-    ),
-  } as Bi,
-  sub: {
-    en: React.createElement(React.Fragment, null,
-      'On ', React.createElement('span', { className: 'pitch-em' }, 'Android'),
-      ', Kotlin and Compose are the default. On ',
-      React.createElement('span', { className: 'pitch-em' }, 'iOS'),
-      ' and the ',
-      React.createElement('span', { className: 'pitch-em' }, 'web'),
-      ', the same story. Desktop had Compose for the UI and left you to invent the rest: native chrome, OS APIs, signing, auto-update, stores. Vanilla Compose Desktop stops at the window. ',
-      React.createElement('span', { className: 'pitch-em' }, 'Nucleus is the production layer your Kotlin team was missing.'),
-    ),
-    fr: React.createElement(React.Fragment, null,
-      'Sur ', React.createElement('span', { className: 'pitch-em' }, 'Android'),
-      ', Kotlin et Compose sont citoyens de première classe. Sur ',
-      React.createElement('span', { className: 'pitch-em' }, 'iOS'),
-      ' et le ',
-      React.createElement('span', { className: 'pitch-em' }, 'web'),
-      ', même histoire. Le desktop avait Compose pour l\'UI et te laissait inventer le reste : chrome natif, APIs OS, signature, auto-update, stores. Compose Desktop vanilla s\'arrête à la fenêtre. ',
-      React.createElement('span', { className: 'pitch-em' }, 'Nucleus est la couche de production qui manquait à ton équipe Kotlin.'),
-    ),
-  } as Bi,
+export const modelT = {
+  title: { en: 'One Kotlin core, a native app on every platform', fr: 'Un cœur Kotlin, une app native sur chaque plateforme' } as Bi<string>,
+  subtitle: { en: 'Write and test your logic once in commonMain. You and your agents then build a native UI for each platform on the same state, and Nucleus brings desktop to the level of Android and iOS.', fr: 'Tu écris et testes ta logique une fois dans commonMain. Toi et tes agents construisez ensuite une UI native pour chaque plateforme sur le même état, et Nucleus met le desktop au niveau d\'Android et d\'iOS.' } as Bi<string>,
+  coreName: { en: 'Your shared code', fr: 'Ton code partagé' } as Bi<string>,
+  coreDesc: {
+    en: 'Domain rules, storage, sync, view models. Written and tested once.',
+    fr: 'Règles métier, stockage, synchro, view models. Écrits et testés une fois.',
+  } as Bi<string>,
+  desktopDesc: {
+    en: 'Native windows, OS APIs, installers, updates, stores',
+    fr: 'Fenêtres natives, APIs de l\'OS, installeurs, mises à jour, stores',
+  } as Bi<string>,
+  androidDesc: { en: 'Compose or Views', fr: 'Compose ou Views' } as Bi<string>,
+  iosDesc: { en: 'Compose or SwiftUI', fr: 'Compose ou SwiftUI' } as Bi<string>,
+  webDesc: { en: 'Compose or HTML', fr: 'Compose ou HTML' } as Bi<string>,
+  byNucleus: { en: 'by Nucleus', fr: 'par Nucleus' } as Bi<string>,
+  band: {
+    en: 'Nucleus modules on every target: share, authentication, location, speech, web view, widgets',
+    fr: 'Modules Nucleus sur chaque cible : partage, authentification, localisation, voix, WebView, widgets',
+  } as Bi<string>,
 };
 
 // =====================================================================
-// KMP Platform Row
+// Showcase — apps whose latest release runs on the Nucleus window
 // =====================================================================
-export const kmpT = {
-  os_apis: { en: 'OS APIs', fr: 'APIs OS' } as Bi<string>,
-  browser_apis: { en: 'Browser APIs', fr: 'APIs navigateur' } as Bi<string>,
-  native_ui: { en: 'Native UI', fr: 'UI native' } as Bi<string>,
-  input: { en: 'Input', fr: 'Entrées' } as Bi<string>,
-  optimize: { en: 'Optimize', fr: 'Optimisation' } as Bi<string>,
-  package: { en: 'Package', fr: 'Empaquetage' } as Bi<string>,
-  distribute: { en: 'Distribute', fr: 'Distribution' } as Bi<string>,
-  via: { en: 'via Nucleus', fr: 'via Nucleus' } as Bi<string>,
-
-  // Android
-  androidApis: { en: 'Native, built-in', fr: 'Natives, intégrées' } as Bi<string>,
-  androidUi: { en: 'Material 3 widgets', fr: 'Widgets Material 3' } as Bi<string>,
-  androidInput: { en: 'Touch · gestures', fr: 'Tactile · gestes' } as Bi<string>,
-  androidOpt: { en: 'R8 · ProGuard · AAB shrink', fr: 'R8 · ProGuard · réduction AAB' } as Bi<string>,
-  androidPkg: { en: '.aab via Gradle', fr: '.aab via Gradle' } as Bi<string>,
-  androidDist: { en: 'Google Play, in two clicks', fr: 'Google Play, en deux clics' } as Bi<string>,
-
-  // iOS
-  iosApis: { en: 'Kotlin/Native ↔ UIKit', fr: 'Kotlin/Native ↔ UIKit' } as Bi<string>,
-  iosUi: { en: 'SwiftUI interop', fr: 'Interop SwiftUI' } as Bi<string>,
-  iosInput: { en: 'Touch · Apple Pencil', fr: 'Tactile · Apple Pencil' } as Bi<string>,
-  iosOpt: { en: 'LLVM AOT · App Thinning', fr: 'LLVM AOT · App Thinning' } as Bi<string>,
-  iosPkg: { en: '.ipa via Xcode', fr: '.ipa via Xcode' } as Bi<string>,
-  iosDist: { en: 'App Store Connect', fr: 'App Store Connect' } as Bi<string>,
-
-  // Web
-  webApis: { en: 'Kotlin/JS · Wasm', fr: 'Kotlin/JS · Wasm' } as Bi<string>,
-  webUi: { en: 'HTML / DOM interop', fr: 'Interop HTML / DOM' } as Bi<string>,
-  webInput: { en: 'Mouse · touch · pointer', fr: 'Souris · tactile · pointeur' } as Bi<string>,
-  webOpt: { en: 'Tree-shaking · code split', fr: 'Tree-shaking · code splitting' } as Bi<string>,
-  webPkg: { en: 'Webpack bundle', fr: 'Bundle Webpack' } as Bi<string>,
-  webDist: { en: 'Push to any CDN', fr: 'Push sur n\'importe quel CDN' } as Bi<string>,
-
-  // Desktop
-  desktopApis: { en: `${MODULE_COUNT} Kotlin modules · Native Access via Kotlin/Native`, fr: `${MODULE_COUNT} modules Kotlin · accès natif via Kotlin/Native` } as Bi<string>,
-  desktopUi: { en: 'Material · Jewel chrome in Compose + native overlay', fr: 'Chrome Material · Jewel en Compose + overlay natif' } as Bi<string>,
-  desktopInput: { en: 'Mouse · keyboard · multi-touch · pen · Wayland gestures', fr: 'Souris · clavier · multi-touch · stylet · gestes Wayland' } as Bi<string>,
-  desktopOpt: { en: 'GraalVM closed-world · JIT + AOT cache · native-lib stripping', fr: 'GraalVM closed-world · cache JIT + AOT · stripping des libs natives' } as Bi<string>,
-  desktopPkg: { en: '18 formats, signed + notarized', fr: '18 formats, signés + notarisés' } as Bi<string>,
-  desktopDist: { en: 'MS Store · Mac App Store · Flathub · Snap · GitHub · auto-update', fr: 'MS Store · Mac App Store · Flathub · Snap · GitHub · mise à jour auto' } as Bi<string>,
+export const showcaseT = {
+  subtitle: { en: 'Apps already running in the native window', fr: 'Des apps qui tournent déjà dans la fenêtre native' } as Bi<string>,
+  credits: { en: 'Screenshots from each project.', fr: 'Captures fournies par chaque projet.' } as Bi<string>,
+  more: { en: 'Also in the native window:', fr: 'Aussi dans la fenêtre native :' } as Bi<string>,
+  modulesLine: { en: 'Nucleus modules in:', fr: 'Modules Nucleus dans :' } as Bi<string>,
+  gives: { en: 'What these apps give their users with the native window:', fr: 'Ce que la fenêtre native apporte aux utilisateurs de ces apps :' } as Bi<string>,
+  perks: [
+    { label: { en: 'Touchscreens', fr: 'Écrans tactiles' }, docs: 'input/pen-stylus' },
+    { label: { en: 'Trackpad gestures', fr: 'Gestes du trackpad' }, docs: 'input/trackpad-gestures' },
+    { label: { en: 'Native Wayland, fractional scaling', fr: 'Wayland natif, mise à l\'échelle fractionnaire' }, docs: 'windows/linux-wayland' },
+    { label: { en: 'Screen readers', fr: 'Lecteurs d\'écran' }, docs: 'input/accessibility' },
+  ] as Array<{ label: Bi<string>; docs: string }>,
+  stars: { en: 'stars', fr: 'étoiles' } as Bi<string>,
+  kinds: {
+    ketch: { en: 'Download manager', fr: 'Gestionnaire de téléchargements' },
+    pipixiv: { en: 'Pixiv client', fr: 'Client Pixiv' },
+    spotube: { en: 'Music player', fr: 'Lecteur de musique' },
+    qplayer: { en: 'Music player', fr: 'Lecteur de musique' },
+    hammer: { en: 'Writing app for novelists', fr: 'Éditeur pour romanciers' },
+    zonepane: { en: 'Client for Mastodon, Bluesky and Misskey', fr: 'Client Mastodon, Bluesky et Misskey' },
+    wgtunnel: { en: 'WireGuard client', fr: 'Client WireGuard' },
+  } as Record<string, Bi<string>>,
 };
 
 // =====================================================================
-// OneLanguageBar — vanilla CMP vs Nucleus gap
+// Coding with an agent
 // =====================================================================
-export const oneLangT = {
-  themTag: { en: 'Vanilla Compose Desktop', fr: 'Compose Desktop vanilla' } as Bi<string>,
-  themCap: {
-    en: 'Skia window, mouse and keyboard only. No multi-touch, no pen. Tray APIs on Windows and Linux are legacy and barely usable; notifications stay minimal. System integration is a thin demo surface, not a production desktop stack. Six jpackage formats; you still own chrome, signing, auto-update, and stores.',
-    fr: 'Fenêtre Skia, souris et clavier uniquement. Pas de multi-touch, pas de stylet. Le tray Windows et Linux est obsolète et à peine utilisable ; les notifications restent basiques. L\'intégration système est une couche de démo, pas un stack desktop de production. Six formats jpackage ; chrome, signature, auto-update et stores restent à votre charge.',
+export const aiT = {
+  title: { en: 'Built to code with an agent', fr: 'Pensé pour coder avec un agent' } as Bi<string>,
+  subtitle: { en: 'An agent writes the Kotlin call above the water. The native work below it already ships in Nucleus, typed, documented and tested on each OS.', fr: 'Un agent écrit l\'appel Kotlin au-dessus de l\'eau. Le travail natif en dessous est déjà livré dans Nucleus, typé, documenté et testé sur chaque OS.' } as Bi<string>,
+  promptTitle: { en: 'A setup prompt', fr: 'Un prompt de démarrage' } as Bi<string>,
+  promptBody: {
+    en: 'Paste it into Claude Code, Cursor or Codex inside your project. It sends the agent to the current docs, which cover 3.0.',
+    fr: 'Colle-le dans Claude Code, Cursor ou Codex, dans ton projet. Il envoie l\'agent vers la doc à jour, qui couvre la 3.0.',
   } as Bi<string>,
-  usTag: { en: 'Compose + Nucleus', fr: 'Compose + Nucleus' } as Bi<string>,
-  usCap: {
-    en: `Same Compose UI, plus native decorated windows, ${MODULE_COUNT} Kotlin OS modules, 18 packaging formats, auto-update, and store-ready CI. Drop-in on the JetBrains plugin.`,
-    fr: `La même UI Compose, plus fenêtres décorées natives, ${MODULE_COUNT} modules OS Kotlin, 18 formats de packaging, auto-update et CI prête pour les stores. Drop-in sur le plugin JetBrains.`,
+  copy: { en: 'Copy the prompt', fr: 'Copier le prompt' } as Bi<string>,
+  copied: { en: 'Copied', fr: 'Copié' } as Bi<string>,
+  docsTitle: { en: 'The docs in one file', fr: 'La doc en un fichier' } as Bi<string>,
+  docsBody: { en: 'llms.txt for the index, llms-full.txt for every page, and a migration skill the agent follows step by step.', fr: 'llms.txt pour l\'index, llms-full.txt pour toutes les pages, et un skill de migration que l\'agent suit étape par étape.' } as Bi<string>,
+  migrate: { en: 'Migrate with an agent', fr: 'Migrer avec un agent' } as Bi<string>,
+  skill: { en: 'Migration skill', fr: 'Skill de migration' } as Bi<string>,
+  cliTitle: { en: 'Commands an agent can run', fr: 'Des commandes qu\'un agent peut lancer' } as Bi<string>,
+  cliBody: {
+    en: 'Gradle tasks with no prompts: the agent runs the app and builds the installer itself to check its own work.',
+    fr: 'Des tâches Gradle sans question interactive : l\'agent lance l\'app et construit l\'installeur lui-même pour vérifier son travail.',
   } as Bi<string>,
-  themPill1: { en: 'No touch / pen', fr: 'Pas de tactile / stylet' } as Bi<string>,
-  themPill2: { en: 'Legacy tray', fr: 'Tray obsolète' } as Bi<string>,
-  themPill3: { en: 'Not production-ready', fr: 'Inutilisable en prod' } as Bi<string>,
-  usPill1: { en: 'Native chrome', fr: 'Chrome natif' } as Bi<string>,
-  usPill2: { en: `${MODULE_COUNT} OS modules`, fr: `${MODULE_COUNT} modules OS` } as Bi<string>,
-  usPill3: { en: 'Ship & stores', fr: 'Ship & stores' } as Bi<string>,
+  typedTitle: { en: 'Mistakes caught by the compiler', fr: 'Les erreurs attrapées par le compilateur' } as Bi<string>,
+  typedBody: {
+    en: 'Typed Kotlin APIs, KDoc on every public declaration and a frozen ABI. A wrong call is a compile error.',
+    fr: 'Des APIs Kotlin typées, une KDoc sur chaque déclaration publique et une ABI gelée. Un mauvais appel est une erreur de compilation.',
+  } as Bi<string>,
+};
+
+// =====================================================================
+// Desktop compare — vanilla Compose Desktop vs Nucleus
+// =====================================================================
+export const desktopCompareT = {
+  title: { en: 'What Nucleus adds to Compose Desktop', fr: 'Ce que Nucleus ajoute à Compose Desktop' } as Bi<string>,
 };
 
 // =====================================================================
 // Shipped components — "one API, every platform" shelf
 // =====================================================================
 export const componentsT = {
-  eyebrow: { en: 'Batteries included', fr: 'Piles incluses' } as Bi<string>,
-  title: {
-    en: React.createElement(React.Fragment, null,
-      'It ships ',
-      React.createElement('span', { className: 'hero-grad' }, 'components'),
-      ' too: one Compose API, every platform.',
-    ),
-    fr: React.createElement(React.Fragment, null,
-      'Il livre aussi des ',
-      React.createElement('span', { className: 'hero-grad' }, 'composants'),
-      ' : une seule API Compose, chaque plateforme.',
-    ),
-  } as Bi,
-  subtitle: {
-    en: 'Each one replaces the native engines you\'d otherwise write, test, and keep in sync. One Kotlin API covers them, the same on desktop, Android, iOS and, where it applies, the web.',
-    fr: 'Chacun remplace les moteurs natifs qu\'il faudrait sinon écrire, tester et garder synchronisés. Une seule API Kotlin les couvre, identique sur desktop, Android, iOS et, quand c\'est pertinent, le web.',
-  } as Bi<string>,
+  title: { en: 'Also on Android, iOS and the web', fr: 'Aussi sur Android, iOS et le web' } as Bi,
+  subtitle: { en: 'These components wrap each platform\'s own engine, listed under each one, with the same Kotlin API on every target.', fr: 'Ces composants s\'appuient sur le moteur propre à chaque plateforme, listé sous chacun, avec la même API Kotlin sur chaque cible.' } as Bi<string>,
   replaces: { en: 'replaces', fr: 'remplace' } as Bi<string>,
   comingSoon: { en: 'Coming soon', fr: 'Prochainement' } as Bi<string>,
 };
@@ -240,27 +197,66 @@ export const componentsT = {
 // =====================================================================
 // Features (runtime modules grid)
 // =====================================================================
-export const featuresT = {
-  eyebrow: { en: 'OS modules', fr: 'Modules OS' } as Bi<string>,
-  title: {
-    en: React.createElement(React.Fragment, null,
-      `${MODULE_COUNT} modules. `,
-      React.createElement('br'),
-      'Every OS feature, ',
-      React.createElement('span', { className: 'hero-grad' }, 'in Kotlin.'),
-    ),
-    fr: React.createElement(React.Fragment, null,
-      `${MODULE_COUNT} modules. `,
-      React.createElement('br'),
-      'Chaque fonctionnalité OS, ',
-      React.createElement('span', { className: 'hero-grad' }, 'en Kotlin.'),
-    ),
-  } as Bi,
-  subtitle: {
-    en: 'One Kotlin API per OS capability, on macOS, Windows and Linux. Here are eight of them; the docs list every module.',
-    fr: 'Une API Kotlin par capacité de l\'OS, sur macOS, Windows et Linux. En voici huit ; la doc liste tous les modules.',
-  } as Bi<string>,
-  newIn: { en: 'New in {line}', fr: 'Nouveau dans {line}' } as Bi<string>,
+export const osModulesT = {
+  youWrite: { en: 'What you write', fr: 'Ce que tu écris' } as Bi<string>,
+  underneath: { en: 'What Nucleus already did underneath', fr: 'Ce que Nucleus a déjà fait en dessous' } as Bi<string>,
+  layers: [
+    { label: { en: 'Native code', fr: 'Code natif' }, mac: 'Objective-C, Swift', win: 'C++, WinRT, COM', linux: 'C, D-Bus, GTK' },
+    { label: { en: 'Toolchains', fr: 'Toolchains' }, mac: 'Xcode, clang, cargo', win: 'MSVC, cargo', linux: 'gcc, cargo' },
+    { label: { en: 'Threads', fr: 'Threads' }, mac: { en: 'AppKit main thread', fr: 'thread principal AppKit' }, win: { en: 'COM apartments, message pump', fr: 'apartments COM, boucle de messages' }, linux: { en: 'GLib main loop', fr: 'boucle principale GLib' } },
+    { label: { en: 'Binaries', fr: 'Binaires' }, mac: 'x64 · arm64', win: 'x64 · arm64', linux: 'x64 · arm64' },
+    { label: { en: 'Sandbox', fr: 'Sandbox' }, mac: { en: 'App Sandbox for the App Store PKG', fr: 'App Sandbox pour le PKG App Store' }, win: { en: 'AppX and MSIX, full trust', fr: 'AppX et MSIX, en confiance totale' }, linux: { en: 'Flatpak, through the portals', fr: 'Flatpak, via les portails' } },
+    { label: { en: 'JNI bridge', fr: 'Pont JNI' }, all: { en: 'Callbacks into Kotlin, pending exceptions cleared, a Kotlin fallback when the native library is missing', fr: 'Callbacks vers Kotlin, exceptions en attente nettoyées, un repli Kotlin quand la bibliothèque native manque' } },
+    { label: { en: 'Packaging', fr: 'Packaging' }, all: { en: 'Built in CI, shipped next to the app, signed with it and loaded in place at run time', fr: 'Compilés en CI, livrés à côté de l\'app et signés avec elle, chargés sur place à l\'exécution' } },
+    { label: { en: 'GraalVM', fr: 'GraalVM' }, all: { en: 'Reachability metadata in every module, so a native image keeps the bridge', fr: 'Métadonnées de reachability dans chaque module, pour qu\'une image native garde le pont' } },
+    { label: { en: 'Tests', fr: 'Tests' }, all: { en: 'End to end on each OS; the public API is frozen by a binary-compatibility check', fr: 'De bout en bout sur chaque OS ; l\'API publique est gelée par un contrôle de compatibilité binaire' } },
+  ] as Array<{ label: Bi<string>; mac?: string | Bi<string>; win?: string | Bi<string>; linux?: string | Bi<string>; all?: Bi<string> }>,
+  categories: [
+    {
+      name: { en: 'Windows and input', fr: 'Fenêtres et entrées' },
+      items: [
+        { name: { en: 'Native windows', fr: 'Fenêtres natives' }, docs: 'windows' },
+        { name: { en: 'Touchscreens', fr: 'Écrans tactiles' }, docs: 'input/pen-stylus' },
+        { name: { en: 'Trackpad gestures', fr: 'Gestes du trackpad' }, docs: 'input/trackpad-gestures' },
+        { name: { en: 'Native Wayland', fr: 'Wayland natif' }, docs: 'windows/linux-wayland' },
+        { name: { en: 'NativeView', fr: 'NativeView' }, docs: 'native-content/native-views' },
+        { name: { en: 'Screen readers', fr: 'Lecteurs d\'écran' }, docs: 'input/accessibility' },
+      ],
+    },
+    {
+      name: { en: 'OS integration', fr: 'Intégration à l\'OS' },
+      items: [
+        { name: { en: 'Notifications', fr: 'Notifications' }, docs: 'os/notifications' },
+        { name: { en: 'System tray', fr: 'Zone de notification' }, docs: 'os/tray' },
+        { name: { en: 'Global hotkeys', fr: 'Raccourcis globaux' }, docs: 'os/global-hotkey' },
+        { name: { en: 'Dock and taskbar', fr: 'Dock et barre des tâches' }, docs: 'os/dock-taskbar' },
+        { name: { en: 'Menu bar and context menus', fr: 'Barre de menus et menus contextuels' }, docs: 'os/menus/menu-bar' },
+        { name: { en: 'Spell check', fr: 'Correction orthographique' }, docs: 'os/spell-check' },
+        { name: { en: 'Dark mode and accent color', fr: 'Mode sombre et couleur d\'accent' }, docs: 'os/theme/dark-mode' },
+        { name: { en: 'Deep links', fr: 'Liens profonds' }, docs: 'lifecycle/deep-links' },
+        { name: { en: 'Sandboxing', fr: 'Sandboxing' }, docs: 'packaging/sandboxing' },
+      ],
+    },
+    {
+      name: { en: 'System and media', fr: 'Système et médias' },
+      items: [
+        { name: { en: 'Video player', fr: 'Lecteur vidéo' } },
+        { name: { en: 'Background tasks', fr: 'Tâches en arrière-plan' }, docs: 'lifecycle/background/scheduler' },
+        { name: { en: 'Launch at login', fr: 'Lancement au démarrage' }, docs: 'lifecycle/background/launch-at-login' },
+        { name: { en: 'Screen capture', fr: 'Capture d\'écran' }, docs: 'os/screen-capture' },
+        { name: { en: 'Biometric unlock', fr: 'Déverrouillage biométrique' }, docs: 'os/authentication' },
+        { name: { en: 'System info', fr: 'Infos système' }, docs: 'os/system-info' },
+        { name: { en: 'File watching', fr: 'Surveillance de fichiers' }, docs: 'lifecycle/fs-watcher' },
+        { name: { en: 'Native HTTP and SSL', fr: 'HTTP et SSL natifs' }, docs: 'performance/native-ssl' },
+      ],
+    },
+  ] as Array<{ name: Bi<string>; items: Array<{ name: Bi<string>; docs?: string }> }>,
+  alacarte: { en: 'À la carte', fr: 'À la carte' } as Bi<string>,
+  withoutWindow: { en: 'modules without the Nucleus window', fr: 'modules sans la fenêtre Nucleus' } as Bi<string>,
+  withoutPlugin: { en: 'without the Gradle plugin', fr: 'sans le plugin Gradle' } as Bi<string>,
+  standalone: { en: 'with neither', fr: 'sans aucun des deux' } as Bi<string>,
+  requirements: { en: 'What each module needs', fr: 'Ce que demande chaque module' } as Bi<string>,
+  subtitle: { en: 'Compose Desktop draws your UI in an AWT window. Nucleus replaces that window and adds the OS. Each module is a Kotlin call; the native work underneath is already written, built and tested on every OS.', fr: 'Compose Desktop dessine ton UI dans une fenêtre AWT. Nucleus remplace cette fenêtre et ajoute l\'OS. Chaque module est un appel Kotlin ; le travail natif en dessous est déjà écrit, compilé et testé sur chaque OS.' } as Bi<string>,
   cta: { en: `See all ${MODULE_COUNT} modules`, fr: `Voir les ${MODULE_COUNT} modules` } as Bi<string>,
 };
 
@@ -282,7 +278,7 @@ export const taoStripT = {
   nativeTitle: { en: 'NativeView', fr: 'NativeView' } as Bi<string>,
   nativeDesc: {
     en: 'Embed NSView, HWND, or GtkWidget in Compose layout, with the same slot lifecycle as AndroidView.',
-    fr: 'Embarquez un NSView, HWND ou GtkWidget dans le layout Compose, avec le même cycle de vie de slot qu\'AndroidView.',
+    fr: 'Embarque un NSView, HWND ou GtkWidget dans le layout Compose, avec le même cycle de vie de slot qu\'AndroidView.',
   } as Bi<string>,
   waylandTitle: { en: 'Native Wayland', fr: 'Wayland natif' } as Bi<string>,
   waylandDesc: {
@@ -351,21 +347,12 @@ export const accessibilityT = {
 // Perf / RuntimeModeCards
 // =====================================================================
 export const perfT = {
-  eyebrow: { en: 'Two runtimes, one codebase', fr: 'Deux runtimes, un seul code' } as Bi<string>,
-  title: {
-    en: React.createElement(React.Fragment, null,
-      'Pick your tradeoff. ',
-      React.createElement('span', { className: 'hero-grad' }, 'Win either way.'),
-    ),
-    fr: React.createElement(React.Fragment, null,
-      'Choisis ton compromis. ',
-      React.createElement('span', { className: 'hero-grad' }, 'Tu gagnes dans les deux cas.'),
-    ),
-  } as Bi,
-  subtitle: {
-    en: "Same Kotlin code, two runtimes: a GraalVM native image for a cold start around 0.2 s and a small memory footprint, or a modern JDK with AOT cache where HotSpot's JIT gets close to C++ and Rust on hot paths. Same source. Same build.",
-    fr: "Le même code Kotlin, deux runtimes : une image native GraalVM pour un démarrage à froid d'environ 0,2 s et peu de mémoire, ou un JDK moderne avec cache AOT où le JIT de HotSpot s'approche du C++ et de Rust sur les chemins chauds. Même source. Même build.",
-  } as Bi<string>,
+  coldStart: { en: 'cold start', fr: 'démarrage à froid' } as Bi<string>,
+  ram: { en: 'RAM at idle', fr: 'RAM au repos' } as Bi<string>,
+  installer: { en: 'NSIS installer', fr: 'installeur NSIS' } as Bi<string>,
+  compare: { en: 'Compare the two runtimes', fr: 'Comparer les deux runtimes' } as Bi<string>,
+  title: { en: 'What a Nucleus app costs at run time', fr: 'Ce que coûte une app Nucleus à l\'exécution' } as Bi,
+  subtitle: { en: 'A Hello World packaged as a GraalVM native image. A JDK with an AOT cache is also available when you need full reflection and plugins.', fr: 'Un Hello World empaqueté en image native GraalVM. Un JDK avec cache AOT reste disponible quand tu as besoin de la réflexion complète et de plugins.' } as Bi<string>,
   footnote: {
     en: '* Cold start and RAM measured on Windows 11 with a Hello World build. Binary size is the NSIS installer with maximum compression.',
     fr: '* Démarrage à froid et RAM mesurés sur Windows 11 avec un build Hello World. La taille du binaire correspond à l’installateur NSIS avec compression maximale.',
@@ -380,11 +367,8 @@ export const rmodeT = {
   // Native image card
   nativeTag: { en: 'Closed world', fr: 'Closed world' } as Bi<string>,
   nativeName: { en: 'GraalVM Native Image', fr: 'GraalVM Native Image' } as Bi<string>,
-  nativeTagline: { en: 'About 0.2 s cold start. About 35 MB of RAM.', fr: 'Environ 0,2 s au démarrage. Environ 35 Mo de RAM.' } as Bi<string>,
-  nativeDesc: {
-    en: 'Your whole app is AOT-compiled to a standalone binary. No JVM startup and no class loading, so the process is up in about 0.2 s.',
-    fr: 'L\'app entière est compilée AOT en binaire autonome. Pas de démarrage JVM ni de chargement de classes : le process démarre en environ 0,2 s.',
-  } as Bi<string>,
+  nativeTagline: { en: 'For a fast start and a small footprint.', fr: 'Pour démarrer vite et consommer peu.' } as Bi<string>,
+  nativeDesc: { en: 'Your whole app is AOT-compiled to a standalone binary, with no JVM startup and no class loading.', fr: 'L\'app entière est compilée AOT en binaire autonome, sans démarrage de JVM ni chargement de classes.' } as Bi<string>,
   nativeColdStart: { en: 'Cold start', fr: 'Démarrage à froid' } as Bi<string>,
   nativeRam: { en: 'RAM idle', fr: 'RAM au repos' } as Bi<string>,
   nativeBinary: { en: 'Binary', fr: 'Binaire' } as Bi<string>,
@@ -398,10 +382,10 @@ export const rmodeT = {
   // AOT card
   aotTag: { en: 'Open world', fr: 'Open world' } as Bi<string>,
   aotName: { en: 'JDK 25 + AOT Cache', fr: 'JDK 25 + cache AOT' } as Bi<string>,
-  aotTagline: { en: 'Peak JIT throughput. Plugins, agents, full reflection.', fr: 'Débit JIT au sommet. Plugins, agents, réflexion totale.' } as Bi<string>,
+  aotTagline: { en: 'For peak throughput and a dynamic JVM.', fr: 'Pour le meilleur débit et une JVM dynamique.' } as Bi<string>,
   aotDesc: {
     en: "Once warm, HotSpot's C2 JIT runs hot paths faster than a native image. JDK 25's AOT cache primes class metadata so you skip the warm-up. You also keep everything closed-world gives up: dynamic class loading, full reflection, JVM agents, scripting engines, live plugins and extensions.",
-    fr: "Une fois chaud, le JIT C2 de HotSpot exécute les chemins chauds plus vite qu'une image native. Le cache AOT de JDK 25 amorce les métadonnées de classes : le warm-up disparaît. Et tout ce que le closed-world abandonne reste accessible : chargement dynamique, réflexion totale, agents JVM, moteurs de scripting, plugins et extensions à chaud.",
+    fr: "Une fois chaud, le JIT C2 de HotSpot exécute les chemins chauds plus vite qu'une image native. Le cache AOT de JDK 25 amorce les métadonnées de classes : plus de warm-up. Tout ce que le closed-world abandonne reste accessible : chargement dynamique, réflexion totale, agents JVM, moteurs de scripting, plugins et extensions à chaud.",
   } as Bi<string>,
   aotThruLabel: { en: '≈ C++ / Rust on hot paths', fr: '≈ C++ / Rust sur les chemins chauds' } as Bi<string>,
   aotThruNote: { en: 'HotSpot C2 · escape analysis · vectorization', fr: 'HotSpot C2 · escape analysis · vectorisation' } as Bi<string>,
@@ -412,79 +396,65 @@ export const rmodeT = {
 };
 
 // =====================================================================
-// NativeParadox
-// =====================================================================
-export const npT = {
-  eyebrow: { en: 'The Nucleus paradox', fr: 'Le paradoxe Nucleus' } as Bi<string>,
-  title: {
-    en: React.createElement(React.Fragment, null,
-      'Native APIs.', React.createElement('br'),
-      React.createElement('span', { className: 'hero-grad' }, 'Easier than native.'),
-    ),
-    fr: React.createElement(React.Fragment, null,
-      'APIs natives.', React.createElement('br'),
-      React.createElement('span', { className: 'hero-grad' }, 'Plus simple que le natif.'),
-    ),
-  } as Bi,
-  subtitle: {
-    en: 'Win32 ITaskbarList3. NSUserNotifications. freedesktop D-Bus. IOKit. ScreenCaptureKit. Each desktop API is its own tiny ordeal: different language, different threading model, different conventions. Nucleus wraps every one in a Kotlin function that feels obvious. The result: a cross-platform abstraction simpler than the original, on every platform.',
-    fr: 'Win32 ITaskbarList3. NSUserNotifications. freedesktop D-Bus. IOKit. ScreenCaptureKit. Chaque API desktop est son propre petit calvaire : langage différent, modèle de threading différent, conventions différentes. Nucleus enveloppe chacune dans une fonction Kotlin qui paraît évidente. Résultat : une abstraction multiplateforme plus simple que l\'originale, sur chaque plateforme.',
-  } as Bi<string>,
-  exNotification: { en: 'Notification', fr: 'Notification' } as Bi<string>,
-  exTray: { en: 'System tray', fr: 'Zone de notification' } as Bi<string>,
-  exHotkey: { en: 'Global hotkey', fr: 'Raccourci global' } as Bi<string>,
-  exScheduler: { en: 'Background tasks', fr: 'Tâches en arrière-plan' } as Bi<string>,
-  exUpdate: { en: 'Auto-update', fr: 'Mise à jour auto' } as Bi<string>,
-  exTaskbar: { en: 'Dock / taskbar', fr: 'Dock / barre des tâches' } as Bi<string>,
-  nativeApi: { en: 'Native API', fr: 'API native' } as Bi<string>,
-  threadingNote: { en: 'Threading model: yours to figure out', fr: 'Modèle de threading : à la charge du développeur' } as Bi<string>,
-  fewerLines: {
-    en: React.createElement(React.Fragment, null, 'fewer', React.createElement('br'), 'lines'),
-    fr: React.createElement(React.Fragment, null, 'lignes', React.createElement('br'), 'en moins'),
-  } as Bi,
-  oneApi: { en: 'One Kotlin API · all platforms', fr: 'Une seule API Kotlin · toutes plateformes' } as Bi<string>,
-  lines: { en: 'lines', fr: 'lignes' } as Bi<string>,
-  nucleusFootnote: {
-    en: 'Coroutines-friendly · type-safe · zero callbacks lost',
-    fr: 'Compatible coroutines · type-safe · zéro callback perdu',
-  } as Bi<string>,
-  calloutH: { en: 'No abstraction tax', fr: 'Aucune taxe d\'abstraction' } as Bi<string>,
-  calloutD: {
-    en: React.createElement(React.Fragment, null,
-      "Nucleus exposes every platform feature in full. Pressure-sensitive pen events, NSToolbar customization, JumpLists, Unity quicklists, badge colors and focus rings are all reachable. The Kotlin layer is a ",
-      React.createElement('em', null, 'better front door'),
-      ' to the native APIs, and they stay one call away.',
-    ),
-    fr: React.createElement(React.Fragment, null,
-      'Nucleus expose chaque fonctionnalité de plateforme en entier. Événements stylet sensibles à la pression, personnalisation NSToolbar, JumpLists, quicklists Unity, couleurs de badge et anneaux de focus sont tous accessibles. La couche Kotlin est une ',
-      React.createElement('em', null, 'meilleure porte d\'entrée'),
-      ' vers les API natives, qui restent à un appel.',
-    ),
-  } as Bi,
-};
-
-// =====================================================================
 // Install CTA
 // =====================================================================
+// =====================================================================
+// Publish — the tag-to-release pipeline and the stores
+// =====================================================================
+export const publishT = {
+  directCards: [
+    {
+      key: 'installers',
+      name: { en: 'Installers', fr: 'Installeurs' },
+      os: { en: 'Windows · macOS · Linux', fr: 'Windows · macOS · Linux' },
+      api: 'targetFormats(Dmg, Nsis, Deb, …)',
+      pkg: 'nucleus.application { nativeDistributions { } }',
+      points: {
+        en: ['DMG and PKG on macOS, with universal arm64 + x64 builds', 'NSIS, MSI and portable builds on Windows', 'DEB, RPM, Pacman and AppImage on Linux', 'One Gradle task per OS, the same in CI and locally'],
+        fr: ['DMG et PKG sur macOS, avec des builds universels arm64 + x64', 'NSIS, MSI et builds portables sur Windows', 'DEB, RPM, Pacman et AppImage sur Linux', 'Une tâche Gradle par OS, la même en CI et en local'],
+      },
+      docs: 'packaging',
+      link: { en: 'Read the packaging guide', fr: 'Lire le guide du packaging' },
+    },
+    {
+      key: 'signing',
+      name: { en: 'Signing', fr: 'Signature' },
+      os: { en: 'Windows · macOS', fr: 'Windows · macOS' },
+      api: 'macOS { signing { } }',
+      pkg: 'windows { signing { } }',
+      points: {
+        en: ['Developer ID signing, notarization and stapling on macOS', 'On Windows, the launchers and DLLs are signed along with the installer', 'Certificates read from CI secrets by the setup actions', 'No unsigned-app warning on first launch'],
+        fr: ['Signature Developer ID, notarisation et staple sur macOS', 'Sur Windows, les lanceurs et les DLL sont signés avec l\'installeur', 'Certificats lus depuis les secrets de la CI par les actions de setup', 'Pas d\'alerte d\'app non signée au premier lancement'],
+      },
+      docs: 'packaging/code-signing',
+      link: { en: 'Read the signing guide', fr: 'Lire le guide de signature' },
+    },
+    {
+      key: 'updates',
+      name: { en: 'Auto-update', fr: 'Mise à jour auto' },
+      os: { en: 'Windows · macOS · Linux', fr: 'Windows · macOS · Linux' },
+      api: 'NucleusUpdater { provider = … }',
+      pkg: 'dev.nucleusframework:nucleus.updater-runtime',
+      points: {
+        en: ['Updates from your own HTTPS server, a CDN or GitHub, public, private or Enterprise', 'Only the changed blocks downloaded, checked with SHA-512', 'NSIS installs update while the app stays on screen', 'Test updates locally before you publish'],
+        fr: ['Mises à jour depuis ton serveur HTTPS, un CDN ou GitHub, public, privé ou Enterprise', 'Seuls les blocs modifiés sont téléchargés, vérifiés en SHA-512', 'Les installations NSIS se mettent à jour sans que l\'app quitte l\'écran', 'Teste les mises à jour en local avant de publier'],
+      },
+      docs: 'packaging/auto-update',
+      link: { en: 'Read the auto-update guide', fr: 'Lire le guide de mise à jour' },
+    },
+  ] as Array<{ key: string; name: Bi<string>; os: Bi<string>; api: string; pkg: string; points: Bi<string[]>; docs: string; link: Bi<string> }>,
+  title: { en: 'Publish directly or through the stores', fr: 'Publie en direct ou via les stores' } as Bi<string>,
+  subtitle: { en: 'A tag push runs the same CI either way: build, sign and package for each OS. Only the destination changes.', fr: 'Un push de tag lance la même CI dans les deux cas : build, signature et packaging pour chaque OS. Seule la destination change.' } as Bi<string>,
+  directTag: { en: 'Direct distribution', fr: 'Distribution directe' } as Bi<string>,
+  directDesc: { en: 'You publish the installers on your own server, a CDN or GitHub Releases. The Nucleus updater reads new versions from there and updates installed apps, downloading only the blocks that changed.', fr: 'Tu publies les installeurs sur ton propre serveur, un CDN ou GitHub Releases. Le module de mise à jour de Nucleus y lit les nouvelles versions et met à jour les apps installées en ne téléchargeant que les blocs modifiés.' } as Bi<string>,
+  storeTag: { en: 'Store distribution', fr: 'Distribution via les stores' } as Bi<string>,
+  storeDesc: { en: 'The store hosts, installs and updates the app. The installed app talks to the store in Kotlin: licenses, trials, purchases and updates.', fr: 'Le store héberge, installe et met à jour l\'app. L\'app installée parle au store en Kotlin : licences, essais, achats et mises à jour.' } as Bi<string>,
+};
+
 // =====================================================================
 // Ship pipeline (CI/CD)
 // =====================================================================
 export const shipT = {
-  eyebrow: { en: 'From tag to release', fr: 'Du tag à la release' } as Bi<string>,
-  title: {
-    en: React.createElement(React.Fragment, null,
-      'Push a tag. Get ',
-      React.createElement('span', { className: 'hero-grad' }, 'signed installers.'),
-    ),
-    fr: React.createElement(React.Fragment, null,
-      'Pousse un tag. Récupère des ',
-      React.createElement('span', { className: 'hero-grad' }, 'installeurs signés.'),
-    ),
-  } as Bi,
-  subtitle: {
-    en: 'Nucleus ships reusable GitHub Actions that build, sign, notarize, bundle and publish for every desktop, with no copy-pasted YAML. Six composite actions, one reference workflow, one tag push.',
-    fr: 'Nucleus livre des GitHub Actions réutilisables qui compilent, signent, notarisent, empaquettent et publient pour chaque desktop, sans YAML copié-collé. Six actions composites, un workflow de référence, un seul push de tag.',
-  } as Bi<string>,
   // Pipeline stages
   stageTrigger: { en: 'Trigger', fr: 'Déclenchement' } as Bi<string>,
   stageTriggerLine: { en: 'git push tag v1.0.0', fr: 'git push tag v1.0.0' } as Bi<string>,
@@ -494,6 +464,8 @@ export const shipT = {
   stageSignSub: { en: 'lipo universal · MSIX · staple', fr: 'lipo universal · MSIX · staple' } as Bi<string>,
   stageRelease: { en: 'GitHub Release', fr: 'GitHub Release' } as Bi<string>,
   stageReleaseSub: { en: 'installers + block maps + update YAML', fr: 'installeurs + block maps + YAML update' } as Bi<string>,
+  stageStores: { en: 'Store packages', fr: 'Packages des stores' } as Bi<string>,
+  stageStoresSub: { en: 'MSIX to Partner Center · App Store PKG · Flathub manifest', fr: 'MSIX vers Partner Center · PKG App Store · manifeste Flathub' } as Bi<string>,
   // Action cards
   actionsLabel: { en: 'Six composite actions', fr: 'Six actions composites' } as Bi<string>,
   a1Name: { en: 'setup-nucleus', fr: 'setup-nucleus' } as Bi<string>,
@@ -538,23 +510,6 @@ export const shipT = {
 // Stores — Microsoft Store, Mac App Store, Flathub
 // =====================================================================
 export const storesT = {
-  eyebrow: { en: 'Stores, built in', fr: 'Stores intégrés' } as Bi<string>,
-  title: {
-    en: React.createElement(React.Fragment, null,
-      'Sell on ',
-      React.createElement('span', { className: 'hero-grad' }, 'every desktop store'),
-      ', from Kotlin.',
-    ),
-    fr: React.createElement(React.Fragment, null,
-      'Vends sur ',
-      React.createElement('span', { className: 'hero-grad' }, 'chaque store desktop'),
-      ', depuis Kotlin.',
-    ),
-  } as Bi,
-  subtitle: {
-    en: 'The Microsoft Store, the Mac App Store and Flathub each get a Gradle setup that builds the package they accept and a Kotlin module that talks to them from the installed app: licenses, trials, in-app purchases and in-app updates. No Swift, no C#, no store SDK to wrap.',
-    fr: 'Le Microsoft Store, le Mac App Store et Flathub ont chacun une configuration Gradle qui produit le package qu\'ils acceptent, et un module Kotlin qui leur parle depuis l\'app installée : licences, essais, achats intégrés et mises à jour dans l\'app. Pas de Swift, pas de C#, pas de SDK de store à encapsuler.',
-  } as Bi<string>,
   guide: { en: 'Read the {store} guide', fr: 'Lire le guide {store}' } as Bi<string>,
   labNote: {
     en: 'The Nucleus Lab, our test bench, calls every function of the three modules.',
@@ -585,13 +540,13 @@ export const storesT = {
       'In-app purchases and subscriptions over StoreKit 2',
       'A paid app\'s proof of purchase, checked on this Mac',
       'The App Store PKG, from a JVM build or a GraalVM native image',
-      'StoreKit Testing with runStoreKit: no Apple account, no Xcode',
+      'StoreKit Testing with runStoreKit, without an Apple account or Xcode',
     ],
     fr: [
       'Achats intégrés et abonnements via StoreKit 2',
       'La preuve d\'achat d\'une app payante, vérifiée sur ce Mac',
       'Le PKG App Store, depuis un build JVM ou une image native GraalVM',
-      'StoreKit Testing avec runStoreKit : sans compte Apple, sans Xcode',
+      'StoreKit Testing avec runStoreKit, sans compte Apple ni Xcode',
     ],
   } as Bi<string[]>,
   // Flathub
@@ -619,34 +574,32 @@ export const storesT = {
 type FaqItem = { q: string; a: string; link?: { href: string; label: string } };
 
 export const faqT = {
-  eyebrow: { en: 'FAQ', fr: 'FAQ' } as Bi<string>,
   title: { en: 'Questions before you start', fr: 'Les questions avant de commencer' } as Bi<string>,
   items: {
     en: [
       { q: 'Is Nucleus free?', a: 'Yes. Nucleus is open source under the MIT license, for commercial apps too.' },
-      { q: 'Which Kotlin and Compose versions does it need?', a: 'Nucleus 3.0 needs Kotlin 2.4.21 or later and Compose Multiplatform 1.13. The build fails early on an older Compose instead of crashing at run time.', link: { href: 'start/install#compatibility', label: 'See the compatibility table.' } },
+      { q: 'Can I adopt only part of Nucleus?', a: `Yes. Each module is its own dependency. ${MODULE_STATS.withoutWindow} of the ${MODULE_STATS.total} modules work without the Nucleus window, in a Compose Desktop, Swing or plain JVM app, and ${MODULE_STATS.withoutPlugin} work without the Gradle plugin. Each module page says what it needs.`, link: { href: 'concepts/modules', label: 'See the modules.' } },
+      { q: 'Which Kotlin and Compose versions does it need?', a: 'Nucleus 3.0 needs Kotlin 2.4.21 or later and Compose Multiplatform 1.13. An older Compose version stops the build with an explicit error.', link: { href: 'start/install#compatibility', label: 'See the compatibility table.' } },
       { q: 'Can I move an existing Compose Desktop app?', a: 'Yes. Keep the JetBrains Compose plugin and apply the Nucleus plugin next to it. For windows, change the import to dev.nucleusframework.application.Window: same parameters, with the native title bar of each OS. Use DecoratedWindow if you want a title bar drawn in Compose.', link: { href: 'migrate/from-jb-compose', label: 'Read the migration guide.' } },
-      { q: 'Does it still use AWT or Swing?', a: 'No window goes through AWT: Tao, the Rust windowing library behind Tauri, drives every window. AWT classes that need no window, such as BufferedImage or ImageIO, keep working.' },
       { q: 'JVM or native binary?', a: 'Both, from the same code: a GraalVM native image for a fast start and low memory, or a JDK with an AOT cache for full reflection and dynamic class loading.', link: { href: 'performance', label: 'Compare the runtimes.' } },
-      { q: 'Does it run on Android and iOS?', a: 'Nucleus is the desktop layer of a Compose Multiplatform app. Some modules, such as location, speech recognition, authentication, share and widgets, also run on Android and iOS.' },
+      { q: 'Does it still use AWT or Swing?', a: 'No window goes through AWT: Tao, the Rust windowing library behind Tauri, drives every window. AWT classes that need no window, such as BufferedImage or ImageIO, keep working.' },
+      { q: 'Does it run on Android and iOS?', a: 'Partly. Authentication, share, location, speech recognition, the web view and widgets are Kotlin Multiplatform modules that also run on Android and iOS, and some of them on the web. Windows, packaging and most OS modules are desktop only.' },
     ],
     fr: [
       { q: 'Nucleus est-il gratuit ?', a: 'Oui. Nucleus est open source sous licence MIT, y compris pour les apps commerciales.' },
-      { q: 'Quelles versions de Kotlin et de Compose faut-il ?', a: 'Nucleus 3.0 demande Kotlin 2.4.21 ou plus récent et Compose Multiplatform 1.13. Le build échoue tôt sur un Compose plus ancien au lieu de planter à l\'exécution.', link: { href: 'start/install#compatibilité', label: 'Voir le tableau de compatibilité.' } },
+      { q: 'Puis-je n\'adopter qu\'une partie de Nucleus ?', a: `Oui. Chaque module est une dépendance à part. ${MODULE_STATS.withoutWindow} des ${MODULE_STATS.total} modules fonctionnent sans la fenêtre Nucleus, dans une app Compose Desktop, Swing ou JVM classique, et ${MODULE_STATS.withoutPlugin} sans le plugin Gradle. La page de chaque module indique ce dont il a besoin.`, link: { href: 'concepts/modules', label: 'Voir les modules.' } },
+      { q: 'Quelles versions de Kotlin et de Compose faut-il ?', a: 'Nucleus 3.0 demande Kotlin 2.4.21 ou plus récent et Compose Multiplatform 1.13. Une version plus ancienne de Compose arrête le build avec une erreur explicite.', link: { href: 'start/install#compatibilité', label: 'Voir le tableau de compatibilité.' } },
       { q: 'Puis-je migrer une app Compose Desktop existante ?', a: 'Oui. Garde le plugin Compose de JetBrains et applique le plugin Nucleus à côté. Pour les fenêtres, change l\'import en dev.nucleusframework.application.Window : mêmes paramètres, avec la barre de titre native de chaque OS. Prends DecoratedWindow si tu veux une barre de titre dessinée en Compose.', link: { href: 'migrate/from-jb-compose', label: 'Lire le guide de migration.' } },
-      { q: 'Est-ce que ça utilise encore AWT ou Swing ?', a: 'Aucune fenêtre ne passe par AWT : Tao, la bibliothèque de fenêtrage Rust derrière Tauri, gère toutes les fenêtres. Les classes AWT sans fenêtre, comme BufferedImage ou ImageIO, continuent de fonctionner.' },
       { q: 'JVM ou binaire natif ?', a: 'Les deux, depuis le même code : une image native GraalVM pour un démarrage rapide et peu de mémoire, ou un JDK avec cache AOT pour garder la réflexion complète et le chargement dynamique de classes.', link: { href: 'performance', label: 'Comparer les runtimes.' } },
-      { q: 'Est-ce que ça tourne sur Android et iOS ?', a: 'Nucleus est la couche desktop d\'une app Compose Multiplatform. Certains modules, comme la localisation, la reconnaissance vocale, l\'authentification, le partage et les widgets, tournent aussi sur Android et iOS.' },
+      { q: 'Est-ce que ça utilise encore AWT ou Swing ?', a: 'Aucune fenêtre ne passe par AWT : Tao, la bibliothèque de fenêtrage Rust derrière Tauri, gère toutes les fenêtres. Les classes AWT sans fenêtre, comme BufferedImage ou ImageIO, continuent de fonctionner.' },
+      { q: 'Est-ce que ça tourne sur Android et iOS ?', a: 'En partie. L\'authentification, le partage, la localisation, la reconnaissance vocale, la WebView et les widgets sont des modules Kotlin Multiplatform qui tournent aussi sur Android et iOS, et certains sur le web. Les fenêtres, le packaging et la plupart des modules OS sont réservés au desktop.' },
     ],
   } as Bi<FaqItem[]>,
 };
 
 export const finalCtaT = {
   title: { en: 'Build your first Nucleus app', fr: 'Construis ta première app Nucleus' } as Bi<string>,
-  sub: {
-    en: 'Two files, one Gradle command, and a native window on your screen.',
-    fr: 'Deux fichiers, une commande Gradle, et une fenêtre native à l\'écran.',
-  } as Bi<string>,
+  sub: { en: 'Add the plugin, then follow the quickstart to open your first native window.', fr: 'Ajoute le plugin, puis suis le quickstart pour ouvrir ta première fenêtre native.' } as Bi<string>,
   cta: { en: 'Follow the quickstart', fr: 'Suivre le quickstart' } as Bi<string>,
 };
 
@@ -679,26 +632,17 @@ export const installT = {
 // Community
 // =====================================================================
 export const communityT = {
-  title: { en: 'Talk with us', fr: 'Discutez avec nous' } as Bi<string>,
-  body: {
-    en: 'Questions, a stuck migration, or just lurking. #nucleus is on the official Kotlin Slack.',
-    fr: 'Une question, une migration coincée, ou juste pour lire. #nucleus est sur le Slack officiel Kotlin.',
-  } as Bi<string>,
+  title: { en: 'Talk with us', fr: 'Viens discuter' } as Bi<string>,
+  body: { en: 'Ask questions or get help with a migration in #nucleus, on the official Kotlin Slack.', fr: 'Pose tes questions ou fais-toi aider pour une migration dans #nucleus, sur le Slack officiel Kotlin.' } as Bi<string>,
   cta: { en: 'Open #nucleus', fr: 'Ouvrir #nucleus' } as Bi<string>,
-  invite: {
-    en: 'New to Kotlin Slack? Get an invite.',
-    fr: 'Pas encore sur le Slack Kotlin ? Demandez une invitation.',
-  } as Bi<string>,
+  invite: { en: 'Not on the Kotlin Slack yet? Get an invite.', fr: 'Pas encore sur le Slack Kotlin ? Demande une invitation.' } as Bi<string>,
 };
 
 // =====================================================================
 // Footer
 // =====================================================================
 export const footerT = {
-  tagline: {
-    en: 'The production desktop layer for Compose Multiplatform. Native OS, same Kotlin.',
-    fr: 'La couche desktop de production pour Compose Multiplatform. OS natif, même Kotlin.',
-  } as Bi<string>,
+  tagline: { en: 'Kotlin Multiplatform, all the way: native desktop, native modules, stores.', fr: 'Kotlin Multiplatform, jusqu\'au bout : desktop natif, modules natifs, stores.' } as Bi<string>,
   docs: { en: 'Docs', fr: 'Docs' } as Bi<string>,
   gettingStarted: { en: 'Getting started', fr: 'Premiers pas' } as Bi<string>,
   runtimeApis: { en: 'Runtime APIs', fr: 'APIs runtime' } as Bi<string>,

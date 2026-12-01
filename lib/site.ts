@@ -2,9 +2,9 @@ import { NUCLEUS_LABEL } from './nucleus-version';
 
 export const SITE = {
   name: 'Nucleus',
-  title: 'Nucleus · Compose Desktop, production-ready',
+  title: 'Nucleus · Kotlin Multiplatform, all the way',
   description:
-    `${NUCLEUS_LABEL}: the production desktop layer for Kotlin teams on Compose Multiplatform. Native chrome, OS APIs, packaging and stores, without leaving Kotlin.`,
+    `${NUCLEUS_LABEL} takes Kotlin Multiplatform all the way: a native desktop app on Windows, macOS and Linux, native modules on Android, iOS and the web, and publishing to the stores.`,
   url: process.env.NEXT_PUBLIC_SITE_URL ?? 'https://nucleusframework.dev',
   ogImage: '/og.png',
   /** Product repository (landing / nav GitHub link). */

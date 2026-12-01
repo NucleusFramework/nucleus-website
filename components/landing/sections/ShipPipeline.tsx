@@ -1,27 +1,22 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { SectionHeading } from '@/components/landing/SectionHeading';
 import { type Lang, shipT, pick } from '@/lib/landing-i18n';
 
 interface ShipPipelineProps {
   lang: Lang;
+  /** Where the last stage publishes: a GitHub release, or the stores. */
+  target?: 'direct' | 'stores';
 }
 
-export function ShipPipeline({ lang }: ShipPipelineProps) {
+/** The tag-to-release pipeline, without a heading: the publishing section frames it. */
+export function ShipPipeline({ lang, target = 'direct' }: ShipPipelineProps) {
   const docsHref = lang === 'fr' ? '/fr/docs/packaging/ci-cd' : '/en/docs/packaging/ci-cd';
   const ubuntu = pick(shipT.osUbuntu, lang);
   const windows = pick(shipT.osWindows, lang);
   const macos = pick(shipT.osMacos, lang);
 
   return (
-    <section className="ship" id="ship">
-      <div className="section-inner">
-        <SectionHeading
-          eyebrow={pick(shipT.eyebrow, lang)}
-          title={pick(shipT.title, lang)}
-          subtitle={pick(shipT.subtitle, lang)}
-        />
-
+    <>
         {/* Pipeline visualization */}
         <div className="ship-pipe">
           <div className="ship-stage ship-stage-trigger">
@@ -53,9 +48,13 @@ export function ShipPipeline({ lang }: ShipPipelineProps) {
 
           <ShipArrow />
 
-          <div className="ship-stage ship-stage-release">
-            <div className="ship-stage-tag">{pick(shipT.stageRelease, lang)}</div>
-            <div className="ship-stage-title">{pick(shipT.stageReleaseSub, lang)}</div>
+          <div className="ship-stage ship-stage-release" key={target}>
+            <div className="ship-stage-tag">
+              {pick(target === 'direct' ? shipT.stageRelease : shipT.stageStores, lang)}
+            </div>
+            <div className="ship-stage-title">
+              {pick(target === 'direct' ? shipT.stageReleaseSub : shipT.stageStoresSub, lang)}
+            </div>
           </div>
         </div>
 
@@ -67,8 +66,7 @@ export function ShipPipeline({ lang }: ShipPipelineProps) {
             </svg>
           </Link>
         </div>
-      </div>
-    </section>
+    </>
   );
 }
 

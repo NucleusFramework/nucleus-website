@@ -22,7 +22,7 @@ export function TopNav({ lang }: TopNavProps) {
         </Link>
         <div className="nav-links">
           <Link href={docsHref}>{pick(navT.docs, lang)}</Link>
-          <a href="#paradigm">{pick(navT.nativeApis, lang)}</a>
+          <a href="#native-apis">{pick(navT.nativeApis, lang)}</a>
           <a href="#stores">{pick(navT.stores, lang)}</a>
           <Link href={`${docsHref}/start/install`}>{pick(navT.download, lang)}</Link>
           <Link href={`${docsHref}/changelog`}>{pick(navT.changelog, lang)}</Link>
