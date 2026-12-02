@@ -1,0 +1,1317 @@
+---
+title: Changelog 2.x
+description: Notes de version de Nucleus 2.0.0 à 2.5.18, la plus récente en premier.
+---
+
+Notes de version de Nucleus 2.0.0 à 2.5.18, la plus récente en premier. Nucleus 3.0 est dans le
+[changelog actuel](/docs/changelog).
+
+## v2.5.18
+
+**Sortie : 2026-09-23**
+
+### Corrections de bugs
+
+- **Les natives Linux exigeaient glibc 2.39** (#699) — les bibliothèques JNI Linux (Tao,
+  fenêtre décorée, notifications, helpers tray, …) étaient compilées sur `ubuntu-latest`,
+  que GitHub a basculé sur Ubuntu 24.04 ; chaque `.so` publié exigeait donc glibc 2.39 et
+  ne se chargeait pas sur des distributions encore supportées comme Ubuntu 22.04 LTS
+  (2.35), Debian 12 et Devuan 5 (2.36). Le build natif est maintenant épinglé sur
+  `ubuntu-22.04` / `ubuntu-22.04-arm`, ce qui ramène le plancher à glibc 2.35. Voir
+  [Une bibliothèque native ne se charge pas sur une distribution Linux ancienne](/docs/reference/troubleshooting#une-bibliothèque-native-ne-se-charge-pas-sur-une-distribution-linux-ancienne).
+
+---
+
+## v2.5.17
+
+**Sortie : 2026-09-22**
+
+### Nouvelles fonctionnalités
+
+- **Hooks de mise à jour Pacman** (#685) — `linux { }` gagne les propriétés fichier
+  `afterUpgrade` et `beforeUpgrade`, passées brutes à fpm (`--after-upgrade` /
+  `--before-upgrade`). Sous Pacman, une mise à jour n'exécute que `pre_upgrade` /
+  `post_upgrade` : aucun des quatre scripts d'installation/désinstallation ne tourne, donc
+  un service mis en place dans `afterInstall` mourait à la première mise à jour.
+  Enregistrez-le ou redémarrez-le aussi dans `afterUpgrade`. Deb et Rpm ignorent ces deux
+  propriétés — leurs scriptlets d'installation tournent déjà lors des mises à jour. Voir
+  [Ajouter des scripts d'installation et de désinstallation](/docs/packaging/linux#ajouter-des-scripts-dinstallation-et-de-désinstallation).
+
+### Corrections de bugs
+
+- **Le répertoire d'installation Linux ne contient plus d'espaces** (#685) — Deb, Rpm et
+  Pacman installaient le payload sous `/opt/${sanitizedProductName}`, dérivé de `appName`.
+  Le sanitizer d'electron-builder garde les espaces, donc un nom d'affichage comme `My App`
+  cassait chaque chemin non quoté dans les scripts d'installation et les lignes
+  `ExecStart=` systemd. Sous Linux, le nom de produit vient maintenant de
+  `linux.packageName ?: packageName`, et le payload atterrit dans `/opt/<packageName>`.
+  Les scripts qui codent en dur l'ancien chemin `/opt/<App Name>` doivent être mis à jour.
+- **Signature Developer ID des bundles GraalVM macOS** (#692) — `packageGraalvmDmg` avec
+  `compose.desktop.mac.sign=true` abortait sur `code object is not signed at all` pour
+  `Contents/MacOS/.nucleus-executable-type`, et même un bundle corrigé à la main était
+  rejeté par Gatekeeper après notarisation. Trois corrections : le marqueur de type
+  d'exécutable est écrit dans `Contents/Resources/` (le runtime lit toujours l'ancien
+  emplacement) ; chaque dylib et exécutable sous `Contents/MacOS/` est re-signé avec
+  l'identité Developer ID ; et `fontconfig.bfc` passe de `Contents/MacOS/lib/` à
+  `Contents/Resources/`, avec `sun.awt.fontconfig` pointé dessus au démarrage. Les bundles
+  JVM (jpackage) ne sont pas affectés. Voir
+  [La notarisation échoue : "code object is not signed at all"](/docs/reference/troubleshooting#la-notarisation-échoue--code-object-is-not-signed-at-all).
+
+---
+
+## v2.5.16
+
+**Sortie : 2026-09-17**
+
+### Nouvelles fonctionnalités
+
+- **Scripts d'installation et de désinstallation Linux** (#664) — `linux { }` accepte
+  maintenant les propriétés fichier `afterInstall`, `afterRemove`, `beforeInstall` et
+  `beforeRemove`. Les scripts after utilisateur sont concaténés après le template Nucleus
+  (intégration desktop, AppArmor, helper polkit optionnel pour la mise à jour silencieuse)
+  et passent par electron-builder pour Deb, Rpm et Pacman ; les scripts before sont passés
+  bruts à fpm (`--before-install` / `--before-remove`). Les paquets native-image GraalVM
+  honorent les quatre mêmes propriétés. electron-builder substitue `${sanitizedProductName}`
+  / `${executable}` uniquement dans les jetons entre simples quotes ; un `"${executable}"`
+  entre doubles quotes reste littéral, donc un `systemctl enable "${executable}.service"`
+  systemd ne fait rien sans erreur. Pacman `pre_remove` ne reçoit pas le `$1=upgrade` façon
+  deb — arrêtez et désactivez l'unité inconditionnellement et réactivez-la dans
+  `afterInstall`. Voir
+  [Ajouter des scripts d'installation et de désinstallation](/docs/packaging/linux#ajouter-des-scripts-dinstallation-et-de-désinstallation).
+- **Images GraalVM headless** (#665) — `graalvm { headless = true }` saute la metadata
+  plateforme L3 AWT/Java2D, les packs L1 GUI toujours inclus (`jdk-awt`, `jdk-fonts`,
+  `jdk-graphics2d`, Skiko/Compose/tray) et les libs natives GUI compagnons (`libawt`,
+  `libfontmanager`, Skiko, …), et inscrit `-Djava.awt.headless=true`. Défaut `false` (GUI).
+  Sans ça, l'enregistrement JNI des types AWT fait tirer `libawt` / `libawt_xawt` par
+  `native-image` même si le code de l'app ne référence jamais `java.awt`. À utiliser pour
+  les daemons et les CLIs. Voir
+  [Construire une image headless](/docs/performance/graalvm/configuration#construire-une-image-headless).
+
+### Corrections de bugs
+
+- **Crash EGL Linux sur les GPU sans compatibilité GL 3.3** (#670) — les chemins d'attach
+  X11 et Wayland demandaient une seule chose : un contexte GL 3.3 profil compatibility.
+  Le driver Mesa r600 sur AMD RV610 plafonne le profil compat à 3.0 (le core atteint 3.3),
+  donc la requête échouait et l'app abortait. L'attach essaie maintenant 3.3 compat, puis
+  3.3 core (accéléré matériellement sur ce GPU), puis Mesa llvmpipe via
+  `LIBGL_ALWAYS_SOFTWARE=1` (Mesa lit cette variable à `eglInitialize`, donc le display
+  est terminé et l'attach se relance une fois). Le matériel qui accepte déjà la requête
+  compat n'est pas touché. Les deux replis loguent une ligne sur stderr. Voir
+  [Crash au lancement sur un GPU Linux ancien](/docs/reference/troubleshooting#crash-au-lancement-sur-un-gpu-linux-ancien).
+
+---
+
+## v2.5.15
+
+**Sortie : 2026-09-07**
+
+### Nouvelles fonctionnalités
+
+- **Événements pan du trackpad sur macOS** (#654) — les gestes trackpad à deux doigts
+  arrivaient comme de simples événements Compose `Scroll`, indistinguables des crans de
+  molette, donc une carte ne pouvait pas lier le pan au trackpad et le zoom à la molette.
+  Les pas AppKit phasés deviennent maintenant `PointerEventType.PanStart` / `PanMove` /
+  `PanEnd` avec `panOffset` en pixels (`preciseWheelRotation` AWT × 10.dp). Les crans de
+  molette et les scrolls précis sans phase restent des `Scroll`. Le pan reste ouvert pendant
+  la queue d'inertie AppKit pour que Compose n'empile pas son propre fling.
+  `Modifier.scrollable` gère les deux ; un `pointerInput` personnalisé qui n'écoute que
+  `Scroll` doit aussi gérer Pan, ou démarrez le processus avec
+  `-Dnucleus.tao.trackpadPanEvents=false` pour recevoir des `Scroll` façon AWT pour tout.
+  Les vues natives consomment le pan et le transmettent pour que la vue défilante intégrée
+  fasse son rubber-band ; les popups partagent le même routeur. Voir
+  [Lire les pans du trackpad depuis Compose](/docs/input/trackpad-gestures#défiler).
+
+### Corrections de bugs
+
+- **Scroll trackpad horizontal inversé sur macOS** (#652) — tao négait `scrollingDeltaX` dans
+  le handler macOS `scroll_wheel`, puis Nucleus négait les deux axes en supposant des deltas
+  AppKit bruts, donc un swipe à deux doigts vers la gauche panait dans le mauvais sens par
+  rapport à AWT. AppKit suit déjà la convention `MouseScrollDelta` (comme winit) ; la
+  négation X supplémentaire a disparu, et la conversion des popups inverse les deux axes
+  d'un coup. Voir
+  [Lire les pans du trackpad depuis Compose](/docs/input/trackpad-gestures#défiler).
+- **Amplitude du scroll trackpad incluant le facteur d'échelle d'affichage** (#653) — Tao
+  convertissait les deltas logiques AppKit en pixels physiques avant de diviser par 10, donc
+  un swipe de 10 points avançait deux fois plus loin sur un écran 2× que sous AWT (qui
+  utilise `scrollingDelta * 0.1` sans scale). Les deltas précis sont maintenant transmis en
+  points logiques. Voir [Fonctionnement](/docs/input/trackpad-gestures).
+
+---
+
+## v2.5.14
+
+**Sortie : 2026-09-04**
+
+### Corrections de bugs
+
+- **Contenu de fenêtre reclassé par un composable non-UI** (#636) — les ouvreurs de fenêtre
+  et de dialogue avaient leur cible de composition inférée, donc une seule factory non
+  annotée appelée dans le bloc `nucleusApplication` (le compilateur Compose grave
+  `@ComposableTarget` sur toute fonction non marquée qui transmet un lambda de contenu
+  déjà ciblé) reclassait tout le scope — fenêtres imbriquées comprises — et chaque appel
+  `@UiComposable` y produisait un warning, fatal sous `-Werror`. Le cas signalé était
+  `rememberMapState` de MapLibre Compose. Chaque ouvreur est maintenant
+  `@ComposableOpenTarget(-1)` avec un lambda de contenu `@UiComposable`, comme `Window` /
+  `Dialog` de Compose Desktop : appelable depuis n'importe quel applier, toujours en
+  composant de l'UI dans la composition propre de la nouvelle fenêtre. Couvre
+  `DecoratedWindow`/`DecoratedDialog`, `NucleusWindowHost`/`NucleusDialogHost`,
+  `HostedWindow`/`HostedDialog`, et les `DecoratedWindow`, `DecoratedDialog` et
+  `TaoStandalonePopup` de Tao. Les wrappers Material/Jewel héritent du même schéma par
+  inférence. Voir [Notes](/docs/windows#notes).
+
+---
+
+## v2.5.13
+
+**Sortie : 2026-09-04**
+
+### Corrections de bugs
+
+- **Gel Windows à la validation IME et au redémarrage de la barre des tâches** (#644) — deux
+  autres cas de la classe de bug #640 : le verrou d'état de fenêtre était tenu pendant
+  `ImeHandler::process_message`, qui inspecte la file sur `WM_IME_ENDCOMPOSITION` (l'IME
+  coréen envoie la chaîne validée après le message de fin, c'est donc la file qui décide s'il
+  faut différer), et pendant `set_skip_taskbar` sur `TaskbarCreated`, où l'appel STA
+  `CoCreateInstance` + `ITaskbarList` pompe la file pendant son attente. Les deux
+  réentraient la procédure de fenêtre et reprenaient un mutex non réentrant, laissant le thread
+  de la boucle d'événements garé dans `WaitOnAddress` définitivement. Le drapeau de validation IME
+  est maintenant calculé avant la prise du verrou et passé en paramètre, et le drapeau
+  skip-taskbar est lu avant l'appel COM. Rayon d'action plus large que #640 : presque toutes
+  les branches IME prenaient ce verrou. Porté de tauri-apps/tao#1215 et #1264. Voir
+  [Saisie de texte](/docs/windows#saisie-de-texte).
+- **Gel Windows sur un message imbriqué déclenché au clavier** (#640) — `PeekMessageW` délivre
+  en ligne les messages *envoyés* depuis un autre thread : la procédure de fenêtre est
+  réentrée avant le retour du peek. Le callback clavier tenait la map globale
+  `KEY_EVENT_BUILDERS` et les branches press/release tenaient `LAYOUT_CACHE` pendant ce peek,
+  donc le dispatch imbriqué mettait le thread de la boucle d'événements en interblocage avec
+  lui-même et la fenêtre restait « Ne répond pas ». Signalé comme un gel en déplaçant une
+  fenêtre entre bureaux virtuels Windows 11. Le builder est maintenant sorti de la map le
+  temps de l'appel et remis seulement si l'emplacement existe encore, et le guard du cache de
+  layout se termine avant le peek. Seuls des messages clavier injectés ou envoyés peuvent
+  s'imbriquer ici ; ils sont désormais ignorés au lieu de figer le processus.
+
+---
+
+## v2.5.12
+
+**Sortie : 2026-09-01**
+
+### Corrections de bugs
+
+- **`alwaysOnTop` perdu sous Windows** (#631) — trois couches perdaient `WS_EX_TOPMOST` :
+  `DecoratedWindowComposable` créait chaque fenêtre avec un `alwaysOnTop = false` codé en dur
+  et n'appliquait la vraie valeur que depuis un `LaunchedEffect` ultérieur, ce qui perd la
+  course contre les réécritures de style faites à la création (acrylic, skip-taskbar) ; tao
+  n'émet son `SetWindowPos` de z-order que sur une différence de son cache `WindowFlags`, et
+  en asynchrone, donc une réécriture externe qui retirait la bande topmost n'était jamais
+  réparée. La valeur initiale est maintenant passée à la création, `setAlwaysOnTop` applique
+  aussi le z-order de façon synchrone, et la bande est réaffirmée après les points de perte
+  connus — chaque redimensionnement, et les chemins d'application, de démontage et de
+  restauration du backdrop. Voir
+  [Comportement par plateforme](/docs/windows/overlay-windows#comportement-par-plateforme).
+- **Entrées affamées avec deux fenêtres ouvertes sous Windows** (#632) — n'importe quelle
+  écriture de snapshot dans le processus réveille le `Recomposer` de chaque scène via
+  l'observateur global, et l'hôte Windows rendait et présentait ces frames sans condition.
+  Chaque `eglSwapBuffers` à l'intervalle 1 gare le thread partagé de la boucle d'événements
+  jusqu'au VBlank suivant, donc chaque fenêtre visible se re-présentait au rythme de la
+  fenêtre animée et les attentes de VBlank se sérialisaient (un tableau de bord qui rame
+  pendant qu'une petite fenêtre always-on-top est visible). Le bundle de scène suit désormais
+  un drapeau « visuel sale » alimenté par ses callbacks `invalidateLayout` / `invalidateDraw`
+  et l'hôte saute la présentation d'une frame sans changement visuel. Les présentations qui
+  doivent swapper quoi qu'il arrive sont conservées : application d'une taille ou d'une
+  échelle, boucle modale de redimensionnement/déplacement de l'OS, changement de couleur
+  d'effacement résolue, et premier swap après `show()`. Voir
+  [Comment ça marche](/docs/windows).
+
+---
+
+## v2.5.11
+
+**Sortie : 2026-08-31**
+
+### Nouvelles fonctionnalités
+
+- **`menuCategory` et `shortcutName` sur les cibles NSIS** (#630) — suite de #629. Les cibles
+  NSIS exposaient la plupart des options d'installateur mais pas ces deux-là : un groupe de
+  menu Démarrer ne pouvait pas être déclaré du tout et le raccourci atterrissait toujours à la
+  racine du menu Démarrer — bloquant pour les projets qui migrent leur packaging MSI vers le
+  format NSIS recommandé tout en gardant le dossier qu'ils avaient sous jpackage. Les deux
+  sont émis pour `nsis` et `nsis-web`, valent `null` par défaut (rien n'est émis, les
+  installateurs existants sont inchangés), et `windows.menuGroup` sert de `menuCategory` par
+  défaut, exactement comme pour le MSI. Voir
+  [Personnaliser l'installateur NSIS](/docs/packaging/windows#personnaliser-linstallateur-nsis).
+
+---
+
+## v2.5.10
+
+**Sortie : 2026-08-31**
+
+### Corrections de bugs
+
+- **Options de l'installateur MSI** (#629) — la cible MSI ne transmettait que `upgradeCode`
+  et `perMachine` à electron-builder, donc toutes les autres options d'installateur Windows
+  retombaient sur un défaut electron-builder : `windows.menuGroup` était ignoré et le
+  raccourci atterrissait à la racine du menu Démarrer, `oneClick` valait `true` donc
+  l'installateur s'exécutait sans UI, et `runAfterFinish` lançait l'app dès la fin de
+  l'installation. `MsiSettings` émet maintenant `oneClick`, `runAfterFinish`,
+  `createDesktopShortcut`, `createStartMenuShortcut`, `menuCategory` et `shortcutName`.
+  Les défauts restent ceux d'electron-builder tant que le projet n'opte pas ; `windows.menuGroup`
+  est le `menuCategory` par défaut. `windows.menu` / `windows.shortcut` restent non mappés
+  (`false` jpackage vs `true` electron-builder). Voir
+  [Construire un MSI pour le déploiement en entreprise](/docs/packaging/windows#construire-un-msi-pour-le-déploiement-en-entreprise).
+
+---
+
+## v2.5.9
+
+**Sortie : 2026-08-31**
+
+### Corrections de bugs
+
+- **Pile du dialogue fatal** (#627) — le dialogue natif 2.5.8 collait le throwable dans la
+  ligne de message. Sous Linux, le titre se dédoublait (« Fatal Error » deux fois sur les WM
+  qui dessinent une barre de titre) et le label secondaire non borné dimensionnait le
+  dialogue à l'écran entier. Le payload est maintenant un court message plus
+  `Throwable.stackTraceToString()` : les trois plateformes rendent la pile dans une vue
+  monospace scrollable bornée avec un bouton Copy (`NSAlert` via un processus `osascript`
+  enfant sous macOS, un `DLGTEMPLATE` en mémoire sur un thread dédié sous Windows,
+  `GtkMessageDialog` sous Linux). Les replis compacts (`CFUserNotification` / `MessageBoxW`)
+  gardent le résumé `toString()`, plafonné à 2000 caractères pour qu'un dump bytecode
+  `VerifyError` ne puisse pas masquer silencieusement la boîte. Voir
+  [Gérer les exceptions non interceptées](/docs/windows#gérer-les-exceptions-non-interceptées).
+
+---
+
+## v2.5.8
+
+**Sortie : 2026-08-31**
+
+### Nouvelles fonctionnalités
+
+- **Dialogue natif d'erreur fatale** (#622 / #623) — une exception qui s'échappait d'un
+  dispatch d'événement Tao était effacée à la frontière JNI, et laissait une fenêtre figée,
+  silencieuse et impossible à fermer. Le chemin par défaut journalise maintenant la pile en
+  `SEVERE`, affiche un dialogue natif bloquant (`CFUserNotification` sous macOS, `MessageBoxW`
+  sur un thread dédié sous Windows, `GtkMessageDialog` sous Linux), quitte la boucle Tao et
+  relance l'exception pour que `nucleusApplication` / `taoApplication` se terminent avec le
+  code de sortie 1. Le dialogue s'affiche après la sortie de la boucle — une pompe modale
+  dans un callback tao provoque un deadlock du thread principal. Désactivez-le avec
+  `-Dnucleus.tao.fatalErrorDialog=false` pour les exécutions non supervisées. Voir
+  [Gérer les exceptions non interceptées](/docs/windows#gérer-les-exceptions-non-interceptées).
+- **`WindowExceptionHandlerFactory`** (#621 / #625) — miroir Tao de la factory AWT de
+  Compose Desktop. Fournissez `LocalWindowExceptionHandlerFactory` pour attraper les pannes
+  pendant le layout, le draw, l'entrée, l'IME et l'accessibilité ; un handler qui retourne
+  normalement abandonne la frame et laisse la fenêtre vivante. Une panne pendant la
+  composition tue toujours le recomposer (c'est le design de Compose) ; l'avaler journalise
+  en `SEVERE` au lieu de laisser une fenêtre qui ne se met plus à jour. La factory par
+  défaut relance vers le dialogue fatal. `@ExperimentalComposeUiApi`. Voir
+  [Gérer les exceptions non interceptées](/docs/windows#gérer-les-exceptions-non-interceptées).
+
+---
+
+## v2.5.7
+
+**Sortie : 2026-08-30**
+
+### Corrections de bugs
+
+- **Ré-entrance du rendu des popups sur un drag de scrollbar** (#620) — faire glisser une
+  scrollbar dans une popup `TrayApp` scrolle de façon synchrone à l'intérieur de l'événement
+  pointer, et les `LaunchedEffect` des items lazy sous-composés par ce scroll planifiaient une
+  frame que le pump standalone rendait en ligne. Measure et layout ré-entraient alors que la
+  première passe était encore sur la pile, ce qui levait
+  `performMeasureAndLayout called during measure layout` et laissait le drag avec un scroll en
+  attente non nul. Tous les points d'entrée de scène des hosts standalone — pointer, scroll,
+  dispatch clavier et `setContent` — s'exécutent maintenant sous le garde de ré-entrance du pump :
+  une frame planifiée en pleine passe est postée sur la file principale Tao. Voir
+  [Notes](/docs/os/tray/tray-app#notes).
+
+---
+
+## v2.5.6
+
+**Sortie : 2026-08-30**
+
+### Corrections de bugs
+
+- **Pré-édition IME sous Linux** (#558 / #613) — le backend Linux épinglait
+  `gtk::IMContextSimple`, le repli intégré de GTK, qui n'atteint jamais la méthode de saisie
+  système : la saisie CJK n'était pas dégradée mais impossible, et taper `aiueo` puis valider ne
+  laissait qu'un `a` parasite. Le backend utilise désormais `gtk::IMMulticontext` — ibus ou fcitx5
+  via l'immodule GTK sous X11, le client text-input-v3 sous Wayland — et route ses signaux vers
+  les mêmes événements `ImePreedit` / `ImeCommit` que macOS et Windows. Les touches consommées par
+  la méthode de saisie n'atteignent plus Compose, y compris les relâchements orphelins que Wayland
+  délivre pour une frappe filtrée, et la fenêtre de candidats suit le curseur. Voir
+  [Saisie de texte](/docs/windows#saisie-de-texte).
+- **Fenêtre de candidats Linux par-dessus le curseur** (#613) — GTK place ses fenêtres autour
+  d'une *zone* de curseur, en pixels logiques et relative au `GdkWindow` toplevel, pas autour d'un
+  point en pixels physiques relatif à la zone client : la liste de candidats se posait donc sur la
+  composition qu'elle décrivait. Le rectangle du curseur est mis à l'échelle et translaté de
+  l'allocation du widget de contenu, la même correction que la sous-surface Wayland applique déjà.
+  Voir [Saisie de texte](/docs/windows#saisie-de-texte).
+- **Dérive de l'état des modificateurs sous Linux** (#613) — `ModifiersChanged` n'était émis que
+  si la touche elle-même était un modificateur : Compose suivait donc Ctrl, Shift, Alt et Super
+  par comptabilité des appuis et relâchements. Les méthodes de saisie sous X11 ré-injectent les
+  événements qu'elles transmettent, et un relâchement de Control perdu laissait Compose croire que
+  Ctrl restait enfoncé pour le reste de la session : une simple Entrée était lue comme
+  Ctrl+Entrée. L'état est maintenant dérivé du masque de modificateurs GDK porté par chaque
+  événement, et se répare donc à la frappe suivante.
+- **Accents press-and-hold sous macOS** (#611 / #612 / #617) — Nucleus forçait
+  `ApplePressAndHoldEnabled` dans quatre domaines de préférences et devinait via une machine à
+  états quand le sélecteur d'accents était actif. Une lettre maintenue ne faisait alors
+  strictement rien sur les claviers où le sélecteur ne peut pas s'activer, et une frappe rapide
+  ordinaire armait le drapeau puis routait le commit suivant vers le chemin de remplacement, ce
+  qui supprimait le caractère tout juste validé (« Xcode » devenant « Xcde »). Nucleus ne lit ni
+  n'écrit plus le default utilisateur — c'est l'OS qui décide si une lettre maintenue répète ou
+  ouvre le sélecteur — et le choix est appliqué à partir du `replacementRange` fourni par AppKit
+  avec `insertText:`, en sélectionnant puis en insérant. Voir
+  [Saisie de texte](/docs/windows#saisie-de-texte).
+- **Jitter sous-pixel avalant les clics** (#615 / #619) — Tao rapporte les positions du curseur au
+  1/1024 de pixel et macOS émet un `CursorMoved` avant chaque `mouseDown` et `mouseUp` : un clic
+  dérivant d'une fraction de pixel produisait un vrai delta de mouvement, démarrait un geste de
+  drag parent et annulait le tap, si bien qu'une sélection demandait deux clics. Les mouvements de
+  moins de 1 dp depuis la dernière position dispatchée sont maintenant supprimés, et
+  `viewConfiguration.touchSlop` est mis à l'échelle de la densité (18.dp) au lieu de 18 pixels
+  bruts, ce qui divisait par deux tous les seuils de drag et de scroll sur les écrans 2x. Voir
+  [Fonctionnement](/docs/input/trackpad-gestures).
+- **Scroll des popups tray sous Linux** (#610) — les popups standalone, overlay et owner-based
+  passent maintenant leurs événements molette par le même dispatch mis en forme AWT que
+  `TaoWindow`, avec la valeur lignes-par-cran Windows issue de `LocalScrollConfig`. Les frames des
+  popups standalone sont peintes en ligne quand l'appelant est déjà sur le thread principal, pour
+  qu'un flot de molette ne puisse pas affamer `MainEventsCleared`. Voir
+  [Notes](/docs/os/tray/tray-app#notes).
+- **Démarrage au login en demi-taille sous GNOME** (#614 / #616) — `graphical-session.target` est
+  atteint avant que `gsd-xsettings` n'écrive `Xft.dpi` dans la base de ressources X : une app
+  HiDPI lancée au login figeait donc `sun.java2d.uiScale` à 1.0, alors qu'un lancement manuel
+  était toujours correct. L'unité systemd utilisateur générée est ordonnée après
+  `gnome-session-x11-services-ready.target`. systemd ignore l'ordonnancement sur les unités non
+  chargées : c'est donc sans effet sur les autres bureaux. Voir
+  [Notes](/docs/lifecycle/background/launch-at-login#notes).
+
+---
+
+## v2.5.5
+
+**Sortie : 2026-08-28**
+
+### Corrections de bugs
+
+- **Popup tray macOS et Show Desktop** (#609) — le `NSPanel` standalone avait le collection
+  behavior par défaut : « Cliquer sur le fond d'écran pour révéler le bureau » sous Sonoma et
+  suivants faisait donc glisser la popup en Exposé alors que Compose était déjà en train de la
+  faire disparaître. Le panneau est maintenant stationnaire, présent sur tous les espaces,
+  auxiliaire en plein écran et ignoré par le cyclage de fenêtres, si bien que `TrayApp` la ferme
+  lui-même. Voir [Notes](/docs/os/tray/tray-app#notes).
+- **Popup tray macOS fermée par sa propre icône** (#609) — le moniteur de clic extérieur comptait
+  un `mouseDown` sur le `NSStatusItem` et sur son menu contextuel natif comme un clic hors du
+  panneau : un clic droit masquait donc la popup avant l'apparition du menu. Ces fenêtres sont
+  ignorées pour les panneaux standalone ; le toggle du clic gauche reste géré par le callback du
+  tray. Voir [Notes](/docs/os/tray/tray-app#notes).
+
+---
+
+## v2.5.4
+
+**Sortie : 2026-08-27**
+
+### Corrections de bugs
+
+- **Dépôt entrant Linux sur les popups tray** (#605 / #607) — une popup `TrayApp` sous Linux
+  est une fenêtre X11 override-redirect, donc GTK `gtk_drag_dest_set` ne peut pas s'y attacher.
+  XDND 5 est implémenté sur le thread d'événements du panneau et dispatché via `TaoSceneDnD`,
+  comme pour `DecoratedWindow`. Voir
+  [Fonctionnement](/docs/input/drag-and-drop).
+- **Scroll des popups tray sous macOS** (#608) — les `NSPanel` popup transmettaient le
+  `scrollingDelta` AppKit brut. `TaoWindow` le reformate déjà en `preciseWheelRotation` AWT
+  (Y inversé, physique /10 pour les deltas précis). Les popups tray et overlay empruntent
+  maintenant le même mapping : le signe de la molette et l'amplitude du trackpad correspondent
+  à la fenêtre principale. Voir [Notes](/docs/os/tray/tray-app#notes).
+
+---
+
+## v2.5.3
+
+**Sortie : 2026-08-27**
+
+### Corrections de bugs
+
+- **Dépôt entrant sur les popups tray Windows et macOS** (#604) — les popups `TrayApp` sont
+  des panneaux natifs sans owner (`WS_POPUP` / `NSPanel`), pas des `TaoWindow` : elles n'avaient
+  donc pas de cible de dépôt. Les fichiers déposés atteignent maintenant `dragAndDropTarget`
+  Compose via `TaoSceneDnD`. Les builds native-image Windows incluent les métadonnées JNI de
+  ce chemin. Voir [Fonctionnement](/docs/input/drag-and-drop).
+- **Pré-édition IME Windows** (#558 / #603) — la composition n'était jamais transmise : l'IME
+  peignait sa propre fenêtre flottante près du coin supérieur gauche, et les touches qu'il
+  avait consommées (`VK_PROCESSKEY`) arrivaient quand même à Compose : Entrée de conversion
+  insérait un saut de ligne, les flèches de candidats déplaçaient le curseur, Retour arrière
+  effaçait du texte déjà validé. La pré-édition se dessine maintenant en ligne, la liste de
+  candidats suit le curseur, et les touches consommées sont ignorées. Voir
+  [Saisie de texte](/docs/windows#saisie-de-texte).
+
+---
+
+## v2.5.2
+
+**Sortie : 2026-08-27**
+
+### Corrections de bugs
+
+- **Scroll des popups tray sous Windows** (#601) — les `WndProc` des popups et overlays
+  rapportaient les unités de molette Win32 brutes. `TaoWindow` les inverse déjà vers
+  `preciseWheelRotation` AWT ; les couches popup standalone et owned font de même, donc le
+  scroll de `TrayApp` n'est plus inversé. Voir [Notes](/docs/os/tray/tray-app#notes).
+- **Frames GPU d'une popup tray Windows masquée** (#602) — une popup tray standalone masquée
+  ne soumet plus de frames GPU.
+- **Encodage UTF-8 de javac/javadoc** (#600) — les tâches compilateur et javadoc épinglent
+  `-encoding UTF-8`, pour que du KDoc non-ASCII ne fasse plus échouer le build Windows.
+
+---
+
+## v2.5.1
+
+**Sortie : 2026-08-27**
+
+### Nouvelles fonctionnalités
+
+- **Le canal innovation GraalVM pointe sur 25.3** (#598) — `GraalvmChannel.INNOVATION`
+  résout `25i3`. Voir
+  [Provisionner la toolchain](/docs/performance/graalvm/configuration#fournir-la-toolchain).
+
+### Corrections de bugs
+
+- **Tremblement à l'animation de `WindowState.size`** (#576 / #597) — l'animation
+  programmatique de la hauteur laissait le HWND/NSWindow une frame en avance sur la scène
+  Compose, et les échos de resize natif réécrivaient `WindowState.size` à l'envers. La taille
+  intérieure est appliquée de façon synchrone, `EVENT_RESIZED` est poussé dans le même tour, et
+  les échos programmatiques en vol sont ignorés. Voir
+  [Paramètres de DecoratedWindow](/docs/windows#paramètres-de-decoratedwindow).
+- **Pré-édition IME macOS** (#595 / #596 / #599) — la composition CJK était invisible et
+  l'Entrée de validation fuitait comme un saut de ligne. `setMarkedText` / `unmarkText` sont
+  transmis comme pré-édition, le commit passe par `commitText`, et les touches consommées par
+  l'IME sont ignorées. Le sélecteur d'accents PressAndHold reste inhibé tant qu'une composition
+  est en cours, pour qu'un commit de segment n'arme pas le sélecteur et ne détourne pas le
+  commit suivant (segments dupliqués, tofu U+F7xx). Voir
+  [Saisie de texte](/docs/windows#saisie-de-texte).
+
+---
+
+## v2.5.0
+
+**Sortie : 2026-08-26**
+
+### Nouveaux modules
+
+- **Correction orthographique** (`nucleus.spellcheck`) — vérifie l'orthographe via le moteur que
+  chaque OS embarque déjà : Hunspell sous Linux (chargé par `dlopen`, sans dépendance de
+  compilation), `NSSpellChecker` sous macOS et l'API Windows Spell Checking. Le module fournit un
+  wrapper `SpellcheckContextMenu` qui ajoute les suggestions et « Ajouter au dictionnaire » au menu
+  contextuel d'un champ de texte Compose, ainsi qu'une API moteur (`SpellChecker`,
+  `SpellcheckSession`) utilisable sans Compose. `nucleus-application` l'expose en dépendance `api` :
+  aucune ligne Gradle supplémentaire n'est nécessaire. Sans moteur disponible, chaque opération
+  devient inopérante au lieu d'échouer. Voir
+  [Correction orthographique](/docs/os/spell-check#vérifier-un-champ-de-texte).
+    - Langue redéfinissable par champ et pour tout le processus via `locale` /
+      `SpellChecker.locale`. Voir
+      [Choisir la langue de vérification](/docs/os/spell-check#choisir-la-langue-de-vérification).
+    - `SpellcheckMenuPlacement` place les suggestions au-dessus ou en dessous de
+      Couper/Copier/Coller. Voir
+      [Placer les entrées du menu](/docs/os/spell-check#placer-les-entrées-du-menu).
+    - Le libellé « Ajouter au dictionnaire » est localisé pour plus de 45 locales ; les mots
+      ajoutés sont conservés dans `~/.config/nucleus/spellcheck/<tag>.dic`.
+
+### Nouvelles fonctionnalités
+
+- **Menus contextuels natifs** (#542, #544, #545, #547) — `nativeContextMenu = true` sur
+  `DecoratedWindow` / `HostedWindow` remplace le menu contextuel dessiné par Compose par celui de
+  la plateforme : un vrai `NSMenu` sous macOS, et un flyout Compose stylé Fluent sous Windows,
+  Adwaita sur les bureaux GTK et Breeze sur les bureaux Qt. Couvre `ContextMenuArea`, le
+  Couper/Copier/Coller des champs de texte et les entrées d'orthographe. Backend Tao uniquement ;
+  accepté et ignoré sous AWT. Voir
+  [Menus contextuels](/docs/os/menus/context-menu#activer-le-menu-natif).
+    - `NucleusContextMenuItem`, `NucleusContextMenuDivider` et `NucleusContextMenuSubmenu`
+      construisent des entrées avec icônes et sous-menus paresseux. Voir
+      [Ajouter vos propres entrées](/docs/os/menus/context-menu#ajouter-vos-propres-entrées).
+    - Les icônes standard portent le libellé de raccourci de la plateforme (`⌘C` / `Ctrl+C`),
+      redéfinissable par entrée. Dessiné par les flyouts Windows et Linux. Voir
+      [Afficher les raccourcis clavier](/docs/os/menus/context-menu#afficher-les-raccourcis-clavier).
+    - Le nouveau `LinuxUiToolkit` de `core-runtime` indique si la session est Gtk ou Qt, ce qui
+      détermine aussi le style du menu Linux. Voir
+      [Détecter le toolkit Linux](/docs/os/menus/context-menu#détecter-le-toolkit-linux).
+    - `menu-macos` gagne les primitives sous-jacentes : `NativePopupMenuItem`, `popUpNativeMenu`,
+      `isNativePopupMenuAvailable`.
+- **Fenêtres overlay** (#564, #568) — nouveaux drapeaux de fenêtre pour watermarks, widgets de
+  bureau et overlays informatifs : `clickThrough` (les événements pointeur traversent),
+  `alwaysOnBottom` (sous les fenêtres normales, exclusif avec `alwaysOnTop`) et
+  `visibleOnAllWorkspaces`. Les trois sont réactifs, avec des setters impératifs sur `TaoWindow`.
+  Voir [Fenêtres overlay](/docs/windows/overlay-windows#construire-un-watermark-traversant).
+    - `transparent` est désormais exposé sur le `DecoratedWindow` agnostique du backend et sur les
+      wrappers de fenêtre Material et Jewel, et plus seulement sur le composable Tao. Une fenêtre
+      entièrement transparente perd le contour qui épousait la fenêtre rectangulaire au lieu du
+      contenu, et les scènes Compose sont informées de la transparence pour que les voiles de
+      dialogue se fondent sur l'alpha (#559, #561).
+    - `forceX11` donne à une seule fenêtre une surface XWayland sans sortir tout le processus de
+      Wayland, et `TaoWindow.isNativeWaylandSurface` indique ce qu'elle a réellement obtenu. Les
+      drapeaux inopérants sur une surface Wayland native sont signalés une fois par fenêtre, avec
+      la raison. Voir
+      [Prendre une surface X11 sous Wayland](/docs/windows/overlay-windows#obtenir-une-surface-x11-sous-wayland).
+- **Compose au-dessus des vues natives** (#587) — l'emplacement `content` de `NativeView` dessine
+  maintenant dans la scène Compose de la fenêtre sur les trois plateformes : les composables
+  déclarés après la vue et les `Popup` de la scène peignent donc par-dessus, et le contenu
+  d'overlay revendique lui-même ses événements pointeur. Linux prend en charge l'emplacement
+  `content` pour la première fois (Wayland uniquement).
+  `Modifier.consumeOverlayPointerEvents()` est déprécié et devenu inutile. Voir
+  [Superposer du contenu Compose](/docs/native-content/native-views#superposer-du-contenu-compose).
+- **Presse-papiers Linux via GTK** (#582, #583) — le presse-papiers Tao sous Linux passe par GDK
+  et non par AWT : copier-coller fonctionne donc dans une fenêtre Wayland native et dans une
+  session sans XWayland. Les images (en PNG) et les listes de fichiers (`text/uri-list` plus la
+  cible « copied-files » de GNOME) circulent dans les deux sens, en plus du texte brut. Aucun
+  changement d'API : utilisez `LocalClipboard` de Compose. Voir
+  [Copier-coller](/docs/windows/linux-wayland#copier-coller).
+- **`EnergyManager.acquireAwake`** — renvoie un `AwakeHandle` qui tient une demande d'éveil
+  jusqu'à sa fermeture : des fonctionnalités indépendantes peuvent donc garder la machine
+  éveillée sans se relâcher mutuellement. `keepAwake` conserve son slot unique où le dernier
+  écrivain gagne. C'est aussi ce qui alimente `Modifier.keepScreenOn` de Compose, que le backend
+  Tao implémente désormais. Voir
+  [Tenir plusieurs demandes d'éveil à la fois](/docs/lifecycle/energy-manager#tenir-plusieurs-demandes-déveil-à-la-fois).
+- **Commande de scheduler personnalisée** (#540) — `SchedulerConfig.executablePath` et
+  `executableArguments` dirigent le scheduler de l'OS vers un launcher maison au lieu de
+  l'exécutable courant. Renseignez-les avant le premier `enqueue` ; les valeurs sont figées dans
+  le plist, l'unit ou la tâche générés. Voir
+  [SchedulerConfig](/docs/lifecycle/background/scheduler#schedulerconfig).
+- **Compose 1.12** (#354, #550, #551, #555) — `decorated-window-tao` passe à Compose Multiplatform
+  1.12, avec des frames pilotées par `SingleComposeSceneRenderingScope` et le nouveau dispatch
+  différé de `RectManager` maintenu hors du thread d'événements AWT.
+- **`jdk.unsupported` dans les modules runtime par défaut** — `sun.misc.Unsafe` est requis par JNA,
+  Jewel et beaucoup de bibliothèques courantes : le module est donc inclus par défaut plutôt que
+  découvert via une erreur à l'exécution. Voir la
+  [référence `nativeDistributions { }`](/docs/reference/gradle-dsl#nativedistributions).
+
+### Changements incompatibles
+
+- **`GenericProvider` exige `https`** — une origine de mise à jour non-`https` lève désormais une
+  `IllegalArgumentException` à la construction. Le manifeste, les sommes de contrôle et l'artefact
+  viennent tous de cette même origine : en `http` simple, un attaquant en position d'interception
+  réécrit les trois ensemble et le SHA-512 ne protège rien. `http` reste accepté pour les hôtes
+  loopback, afin que les tests d'intégration servent des fixtures sans TLS. Voir
+  [Providers](/docs/packaging/auto-update#providers).
+
+### Corrections de bugs
+
+- **Scripts de mise à jour écrits dans un répertoire privé** — le script de mise à jour détaché et
+  son journal allaient à un chemin fixe du répertoire temporaire partagé
+  (`/tmp/nucleus-update.sh` sous Linux), qu'un autre utilisateur local peut pré-créer comme lien
+  symbolique ou comme fichier lui appartenant, transformant la mise à jour en exécution de code
+  local sous l'identité de l'application. Chaque exécution obtient maintenant un répertoire neuf
+  accessible au seul propriétaire (`0700`).
+- **Échappement du script de mise à jour Windows** — les chemins issus du manifeste sont échappés
+  avant d'atteindre PowerShell.
+- **Helper de mise à jour root sous Linux** — fermeture d'une fenêtre time-of-check/time-of-use et
+  d'un chemin de downgrade dans le helper privilégié.
+- **Le helper de mise à jour Linux laissait fuir un gpg-agent** — la vérification de signature ne
+  laisse plus de gpg-agent tourner dans le scope systemd de l'application.
+- **Nom D-Bus MPRIS invalide** (#548) — un identifiant d'application qui n'est pas un nom D-Bus
+  valide ne bloque plus le démarrage de media-control sous Linux.
+- **Fermeture du menu contextuel et premier clic droit** — le flyout se referme quand la fenêtre
+  propriétaire perd le focus, et le menu macOS s'ouvre dès le premier clic droit dans une
+  application encore inactive.
+- **Corrections Tao** — le bouton de fermeture des dialogues anime son survol comme
+  `DecoratedWindow` ; une session native qui avale un mouse-up ne laisse plus de bouton bloqué ;
+  les séparateurs Adwaita suivent la règle `currentColor` de libadwaita.
+
+---
+
+## v2.4.7
+
+**Sortie : 2026-08-17**
+
+### Corrections de bugs
+
+- **Pochette locale dans le flyout SMTC Windows** (#552) — un `coverUrl` `file://` (ou un
+  chemin nu) s'affiche désormais dans le flyout média Windows. `CreateFromUri` n'ouvre
+  jamais les fichiers locaux, donc SMTC gardait un carré vide. Les pochettes locales
+  passent par `CreateFromFile` ; les URL `http`/`https` restent inchangées. Voir
+  [Publier les métadonnées de lecture](/docs/os/media-control#publier-les-métadonnées-de-lecture).
+
+---
+
+## v2.4.6
+
+**Sortie : 2026-08-16**
+
+### Corrections de bugs
+
+- **Bouton minimiser en plein écran macOS** (#539 / #531) — les feux de circulation
+  de remplacement en plein écran natif ne peuvent pas miniaturiser la fenêtre. Le
+  bouton minimiser est désactivé pour ne plus sembler cliquable ; fermer et zoomer
+  restent sur le même chemin au survol. Au repos, les copies peignent les couleurs
+  actives standard au lieu du gris inactif. Voir
+  [Contrôles de fenêtre](/docs/windows/window-scaffold#placer-les-contrôles-de-fenêtre).
+
+---
+
+## v2.4.5
+
+**Sortie : 2026-08-16**
+
+### Corrections de bugs
+
+- **Taille wrap-content `Dp.Unspecified`** (#535) — `DecoratedWindow` ne transmet plus
+  NaN à la surface native lorsqu'un axe de `WindowState` / `DialogState` vaut
+  `Dp.Unspecified`. Les axes wrap-content sont mesurés après la première composition
+  puis appliqués, comme dans Compose Desktop. Voir
+  [Paramètres de DecoratedWindow](/docs/windows#paramètres-de-decoratedwindow).
+- **Molette souris discrète sous Linux** (#533) — GDK ne remplit `delta_x` / `delta_y`
+  que pour les événements lisses (trackpad). Un cran de molette arrivait avec un delta
+  nul, donc Compose ne défilait pas. La direction est maintenant mappée sur un delta
+  unitaire.
+- **Fade au survol des boutons de caption Win11** (#537) — les boutons de caption
+  plateforme utilisent la durée de fade système. Voir
+  [Contrôles de fenêtre](/docs/windows/window-scaffold#placer-les-contrôles-de-fenêtre).
+
+---
+
+## v2.4.4
+
+**Sortie : 2026-08-14**
+
+### Corrections de bugs
+
+- **Coins CSD Win11 clipés** (#527) — le CSD en mode fenêtré dessine le contour
+  arrondi 8 px via DWM pour que le cadre Compose ne soit pas clipé aux coins. Voir
+  [Notes de DecoratedWindow](/docs/windows#notes).
+- **Sélecteur d'accents press-and-hold macOS** (#529 / #530) — les répétitions de
+  touche atteignent maintenant `interpretKeyEvents:`, donc le menu PressAndHold
+  d'AppKit s'ouvre. Choisir un accent remplace la lettre de base déjà commitée
+  (`e` → `é`) au lieu de l'ajouter.
+- **DPI des popups multi-écrans Windows** (#528) — les popups et `DecoratedDialog`
+  reprennent le DPI et les contraintes de zone de travail du moniteur cible quand
+  ils s'ouvrent sur un autre écran que le propriétaire. Voir
+  [Notes HiDPI par moniteur](/docs/windows/hidpi#notes).
+
+---
+
+## v2.4.3
+
+**Sortie : 2026-08-13**
+
+### Corrections de bugs
+
+- **Cadre CSD Windows masqué par DWM** (#523 / #522 / #520) — le CSD en mode fenêtré (sans
+  Mica/Acrylic) n'efface que le remplissage de la bordure DWM pour que le trait Compose du
+  cadre reste visible, tout en conservant le clip arrondi Win11 8 px et l'ombre portée. Voir
+  [Notes de DecoratedWindow](/docs/windows#notes).
+- **`appResources` absentes des packages natifs GraalVM** (#524) — `prepareAppResources` est
+  copié à côté du binaire natif et `compose.application.resources.dir` est défini pour
+  `packageGraalvmNative` et `runWithNativeAgent`. Les sidecars tels que `dxil.dll` de Dawn
+  se chargent comme avec `run` / jpackage. Voir
+  [Tâches GraalVM — metadata, installateurs et helpers](/docs/performance/graalvm/tasks-ci#métadonnées-installeurs-et-utilitaires).
+
+---
+
+## v2.4.2
+
+**Sortie : 2026-08-12**
+
+### Corrections de bugs
+
+- **Purge du cache GPU d'une fenêtre sœur sous Windows** (#519 / #514) — les purges Skia
+  du chemin de resize lient d'abord le contexte ANGLE de l'hôte, pour qu'un `WM_PAINT` d'une
+  fenêtre sœur ne laisse pas un autre contexte non partagé courant et ne détruise pas
+  l'atlas de glyphes et les icônes de cette fenêtre. Voir
+  [Notes du contexte de rendu GPU](/docs/native-content/gpu-render-context).
+- **`nativeLinuxHandles` sous Windows et macOS** (#518) — le point d'entrée JNI Linux-only
+  est maintenant protégé par une garde de plateforme. Détacher un onglet dans un popup avec
+  `WindowPosition.Absolute` ne lève plus `UnsatisfiedLinkError`. Voir
+  [Paramètres de DecoratedWindow](/docs/windows#paramètres-de-decoratedwindow).
+
+---
+
+## v2.4.1
+
+**Sortie : 2026-08-12**
+
+### Corrections de bugs
+
+- **Zone blanche des fenêtres Windows créées hors écran** (#516) — une fenêtre créée
+  partiellement hors écran ne reste plus blanche dans la zone précédemment clipée une fois
+  ramenée à l'écran. Chaque `WM_MOVE` demande un present complet pour remplir les pixels
+  nouvellement exposés.
+
+---
+
+## v2.4.0
+
+**Sortie : 2026-08-11**
+
+### Faits marquants
+
+- **`TaoGpuRenderContext` — GPU in-process sur le device de la scène.** Moteurs de carte,
+  viewports 3D et charting peuvent allouer leurs cibles de rendu sur le `DirectContext` Skia
+  et le device natif de la fenêtre (Metal / ANGLE GLES / EGL natif) sans second GPU, sans
+  handle partageable et sans copie inter-device par frame. `TextureView` reste le contrat pour
+  les producteurs externes. Voir [Contexte de rendu GPU](/docs/native-content/gpu-render-context).
+- **`AwakeMode` — garder le système éveillé sans forcer l'écran.**
+  `EnergyManager.keepAwake(AwakeMode.SYSTEM_ONLY)` laisse l'écran de veille et la mise en
+  veille de l'écran se comporter normalement pendant un job long. `keepScreenAwake()` reste un
+  forwarder déprécié. Voir
+  [Garder le système éveillé](/docs/lifecycle/energy-manager#garder-le-système-éveillé).
+- **Gel de l'ABI publique.** Les modules runtime publiés tournent sous `explicitApi()` Kotlin
+  avec des baselines kotlinx binary-compatibility-validator (`api/*.api`) ; `apiCheck` fait
+  partie de `check` / `preMerge`. Exception : `decorated-window-jewel` tant que BCV ne lit pas
+  les class files JVM 25.
+
+### Nouvelles fonctionnalités
+
+- **`windows.msi { perMachine }`** (#480) — DSL de scope d'install aligné sur
+  `nsis { perMachine }`. `windows.perUserInstall` est déprécié (sens inversé) mais reste actif
+  tant que `msi.perMachine` n'est pas défini. MSI reste per-machine par défaut. Voir
+  [Construire un MSI](/docs/packaging/windows#construire-un-msi-pour-le-déploiement-en-entreprise).
+
+### Améliorations
+
+- **Logging JUL unifié et API tray renommée** (#491) — les modules runtime loguent via
+  `java.util.logging` ; `composeNativeTrayLoggingLevel` → `nucleusLoggingLevel` /
+  `NucleusLoggingLevel` (alias dépréciés conservés).
+- **Construction plus sûre de l'updater** (#493) — provider validé à la construction, config
+  figée, téléchargements stagés en privé au lieu d'un chemin temp partagé prévisible. Voir
+  [Auto-update](/docs/packaging/auto-update).
+- **Drag sortant Windows** (#482) — `DoDragDrop` différé hors du dispatch pointeur Compose pour
+  peindre les frames de drag sans réentrance. Voir
+  [Drag and drop](/docs/input/drag-and-drop).
+
+### Corrections de bugs
+
+- **Tremblement du live-resize macOS** (#476) — le contenu ne traîne plus derrière les bounds
+  AppKit pendant un resize de coin.
+- **Lag du resize interactif Windows** (#479) — VSync désactivé dans la boucle modale de resize
+  pour que le contenu suive le bord.
+- **GPU frame-paced pendant les boucles modales** (#489, #505) — VSync maintenu pendant
+  move/resize Windows et les bursts de resize Linux lorsque la scène héberge des imports
+  `TextureView` ou des consommateurs `TaoGpuRenderContext`. Voir
+  [Contexte de rendu GPU](/docs/native-content/gpu-render-context#cadencer-les-frames).
+- **Fuite du thread de rendu Metal macOS** (#495) — pool d'autorelease autour de chaque tâche
+  du thread de rendu.
+- **`LocalComposeSceneContext` sous `DecoratedWindow`** (#499) — Popup / Dialog / DropdownMenu
+  / Tooltip dans le contenu d'une fenêtre décorée ne lèvent plus. Voir
+  [DecoratedWindow](/docs/windows).
+- **Detach overlay / retain focusable macOS** (#496), **buffer_scale des popups Wayland**
+  (#508), **densité de scène depuis l'écran de la fenêtre macOS** (#509), **menu de tiling
+  au survol du bouton zoom** (#511), **contraintes de title bar RTL en plein écran** (#512).
+
+---
+
+## v2.3.2
+
+**Sortie : 2026-08-07**
+
+### Nouvelles fonctionnalités
+
+- **Hôtes de composition `HostedWindow` / `HostedDialog`** (#473) — bibliothèques et
+  navigation ouvrent des fenêtres secondaires sans figer le `Window`/`Dialog` AWT de
+  Compose Desktop ni un chrome de design system. `nucleusApplication` fournit
+  `LocalNucleusWindowHost` / `LocalNucleusDialogHost` (défauts : `DecoratedWindow` /
+  `DecoratedDialog`) ; surchargez l'hôte pour injecter Material, Jewel ou le chrome de
+  l'app. Voir [Fenêtres hébergées](/docs/windows#ouvrir-les-fenêtres-via-un-hôte).
+
+### Corrections de bugs
+
+- **Drag et contrôles système des fenêtres secondaires** (#472) — re-fournit
+  `LocalTaoWindow` et `LocalTitleBarInfo` après le bridge des locals parentes dans une
+  scène Tao secondaire pour que le drag de barre de titre, le double-clic maximiser et
+  min/max/fermer ciblent la fenêtre enfant. `BasicTitleBar` utilise
+  `Modifier.windowDragArea(window)` pour ne pas dépendre d'un `LocalTaoWindow` parent.
+  Voir
+  [Ouvrir une fenêtre depuis la composition](/docs/windows#ouvrir-une-fenêtre-depuis-la-composition)
+  et [Zones de drag](/docs/windows/window-scaffold#ajouter-des-zones-de-drag).
+- **Origine contenu CSD des `popupFor` Wayland** (#474) — `TaoWindow.setOuterPosition`
+  ajoute l'origine contenu CSD (title bar masquée) du parent pour les overlays popup en
+  Wayland natif, pour que les coordonnées en espace contenu (fantômes d'onglets, HUD) ne
+  dérivent plus de la marge d'ombre du thème. Les couches popup in-scene n'appliquent plus
+  ce décalage en double. Voir
+  [Paramètres de DecoratedWindow](/docs/windows#paramètres-de-decoratedwindow).
+
+---
+
+## v2.3.1
+
+**Sortie : 2026-08-06**
+
+### Nouvelles fonctionnalités
+
+- **Parent XDG Desktop Portal pour les fenêtres Tao** (#466) — `TaoWindow.xdgPortalParent()`,
+  `x11PortalParent` / `x11WindowId`, et `exportXdgForeignHandle()` / `XdgForeignExport`
+  pour que FileKit et les autres clients portal parentent les sélecteurs de fichiers sous
+  X11 et Wayland (`x11:<hex>` / `wayland:<token>`). Voir
+  [Dialogues de fichier](/docs/os/file-dialogs#rattacher-le-dialogue-à-une-fenêtre).
+- **`TaoWindow.nsWindowHandle` sur macOS** (#469) — le `NSWindow*` propriétaire pour le
+  parenting de sheets / dialogues (`beginSheetModalForWindow:`) ; distinct de
+  `nativeHandle`, qui est le `NSView*` hôte Compose. Voir
+  [Dialogues de fichier](/docs/os/file-dialogs#rattacher-le-dialogue-à-une-fenêtre).
+- **Compression par format pour AppImage et portable Windows** (#468) —
+  `linux.appImage { compressionLevel }` et `windows.portable { compressionLevel }`
+  surchargent le `nativeDistributions.compressionLevel` racine, pour garder DEB/DMG en
+  `Ultra` tout en mettant AppImage/portable en `Normal` ou `Store`. Voir
+  [Construire un AppImage](/docs/packaging/linux#construire-un-appimage) et
+  [Mode portable](/docs/packaging/windows#activer-le-mode-portable).
+
+### Améliorations
+
+- **Expansion de la metadata GraalVM L1** (#470) — ktor enrichi (plugins client, server,
+  websockets), pack `androidx-sqlite-bundled`, couverture JDK FFM/VarHandle/Module élargie,
+  `AtomicInt` / `AtomicRef` et `kotlin.kotlin_builtins`. Voir
+  [Metadata automatique](/docs/performance/graalvm/automatic-metadata).
+- **Phantoms d'agent Kotlin toujours purgés au cleanup** (#470) — les types mappés par
+  l'agent de tracing (`kotlin.Any`, `kotlin.Int`, `FunctionN`, collections) sont retirés
+  pendant `cleanupGraalvmMetadata` sans `removeUnresolvable`. Voir
+  [Nettoyer les entrées manuelles](/docs/performance/graalvm/automatic-metadata#nettoyer-les-entrées-manuelles).
+
+### Corrections de bugs
+
+- **Cibles JVM nommées KMP et détection d'orphelins** (#467) — la détection des classes
+  projet / orphelines utilise les sorties de compilation de la cible application
+  (`jvm("desktop")` → `desktopMainClasses`) au lieu de chemins `jvm`/`main` en dur ; les
+  arêtes nest-internal ne masquent plus les vraies classes Room `*_Impl`. Voir
+  [Détecter les classes projet orphelines](/docs/performance/graalvm/automatic-metadata#détecter-les-classes-orphelines-du-projet).
+- **Région opaque Linux sous NativeView** (#471) — efface la région opaque pleine surface
+  tant qu'un `NativeView` est attaché pour que GTK (ex. WebKit) réapparaisse à travers le
+  sous-surface EGL après #447. Voir [Vues natives](/docs/native-content/native-views).
+- **Offset des clics d'overlay NativeView sous Linux** (#471) — `consumeOverlayPointerEvents`
+  mappe les événements pointeur en coordonnées contenu (bin de la fenêtre), aligné sur la
+  normalisation des marges d'ombre CSD. Voir
+  [Superposer du contenu Compose](/docs/native-content/native-views#superposer-du-contenu-compose).
+
+---
+
+## v2.3.0
+
+**Sortie : 2026-08-06**
+
+### Faits marquants
+
+- **`TextureView` — textures GPU externes dans la scène Compose.** Composez des frames de
+  décodeur ou de moteur avec z-order, clipping et `graphicsLayer` réels, sans copie CPU.
+  Windows utilise des handles D3D11 partagés via ANGLE, macOS Metal/`IOSurface`, Linux
+  DMA-BUF/`EGLImage` (YUV planaire I420/YV12 inclus). Les mises à jour de frame passent par
+  `TextureViewController.markFrameAvailable` (invalidation draw uniquement). Voir
+  [TextureView](/docs/native-content/texture-view),
+  [sources par plateforme](/docs/native-content/texture-view#sources-par-plateforme) et
+  [fonctionnement](/docs/native-content/texture-view#sources-par-plateforme).
+- **Options de notification par plateforme sur le DSL commun.** `notification { }` accepte
+  les blocs `linux { }`, `macos { }` et `windows { }`, appliqués uniquement sur l'OS
+  correspondant (urgence, interruption level, scénario toast, …). Voir
+  [Options spécifiques à la plateforme](/docs/os/notifications#options-spécifiques-à-la-plateforme).
+- **Téléchargements différentiels pour l'auto-update.** `updater-runtime` réassemble les
+  installers à partir de l'artefact précédent plus des requêtes HTTP range pour les blocs
+  changés (block maps electron-builder). Activé par défaut via `differentialDownload`. Voir
+  [Téléchargements différentiels](/docs/packaging/auto-update#téléchargements-différentiels).
+- **`LocalNucleusApplicationScope` et fenêtres sans receiver.** Ouvrez un
+  `DecoratedWindow` / `DecoratedDialog` secondaire depuis le fond de la composition sans
+  propager le receiver d'application. Voir
+  [Ouvrir une fenêtre depuis la composition](/docs/windows#ouvrir-une-fenêtre-depuis-la-composition).
+- **`isSystemInDarkTheme()` live sous `nucleusApplication`.** Le `LocalSystemTheme` de
+  Compose est alimenté par `darkmode-detector`, donc les call sites officiels et bibliothèques
+  suivent le thème OS. Voir
+  [Pont vers Compose `isSystemInDarkTheme`](/docs/os/theme/dark-mode#thème-fourni-par-nucleusapplication).
+
+### Nouvelles fonctionnalités
+
+- **`TextureView` + factories de sources** (#429 / #338) — `TextureView`,
+  `TextureViewController`, `rememberTextureViewController`,
+  `nucleusD3D11SharedTextureSource`, `nucleusIOSurfaceTextureSource` /
+  `nucleusMetalTextureSource`, `nucleusDmaBufTextureSource` /
+  `nucleusEglImageTextureSource` / `nucleusYuvDmaBufTextureSource`, plus signalement par
+  acquire fence sous Linux. Exemples : mediafoundation-demo, avfoundation-demo,
+  gstreamer-demo. Voir [TextureView](/docs/native-content/texture-view#afficher-une-texture).
+- **Blocs plateforme sur `notification { }`** (#436 / #397) — `LinuxNotificationScope`
+  (`urgency`, `category`, `transient`, `resident`, `expireTimeout`),
+  `MacNotificationScope` (`interruptionLevel`, `relevanceScore`, `subtitle`),
+  `WindowsNotificationScope` (`scenario`, `duration`). Voir
+  [Options spécifiques à la plateforme](/docs/os/notifications#options-spécifiques-à-la-plateforme).
+- **Téléchargements différentiels dans `NucleusUpdater`** (#428) — block maps `.blockmap`
+  (NSIS, ZIP/DMG macOS) et maps embarquées AppImage ; `DownloadProgress.isDifferential` ;
+  `UpdaterConfig.differentialDownload` (défaut `true`) et `cacheDir`. Voir
+  [Téléchargements différentiels](/docs/packaging/auto-update#téléchargements-différentiels) et
+  [Champs du builder](/docs/packaging/auto-update#champs-du-builder).
+- **`LocalNucleusApplicationScope`** (#449 / #438) — CompositionLocal fourni par
+  `nucleusApplication` sur AWT et Tao ; surcharges `DecoratedWindow` / `DecoratedDialog` sans
+  receiver. Voir
+  [Ouvrir une fenêtre depuis la composition](/docs/windows#ouvrir-une-fenêtre-depuis-la-composition).
+- **Pont de thème système** (#463) — `ProvideNucleusSystemTheme` relie `isSystemInDarkMode()` à
+  `LocalSystemTheme` ; `darkmode-detector` est une dépendance `api` de `nucleus-application`.
+  Voir
+  [Pont vers Compose `isSystemInDarkTheme`](/docs/os/theme/dark-mode#thème-fourni-par-nucleusapplication).
+- **Exact reachability metadata sur la boucle de dev GraalVM** (#453 / #440) —
+  `graalvm { exactReachabilityMetadata = ExactReachabilityMetadata.APP_PACKAGES }` (défaut)
+  sur `runGraalvmNative` uniquement ; `-Pnucleus.graalvm.missingRegistration=warn|exit|throw`.
+  Voir
+  [Exact reachability sur la boucle de dev](/docs/performance/graalvm/configuration#repérer-les-enregistrements-manquants-pendant-le-développement).
+- **Détection des classes projet orphelines** (#460 / #441) —
+  `detectOrphanProjectClasses` (défaut `true`) enregistre les constructeurs publics sans argument
+  des types purement réflexifs (Room `*_Impl`, …) ; `reflectionForProjectClasses` en opt-in.
+  Voir
+  [Détecter les classes projet orphelines](/docs/performance/graalvm/automatic-metadata#détecter-les-classes-orphelines-du-projet).
+- **Le canal innovation GraalVM pointe sur 25.2** (#432) — `GraalvmChannel.INNOVATION`
+  résout `25i2`. Voir
+  [Provisionner le toolchain](/docs/performance/graalvm/configuration#fournir-la-toolchain).
+
+### Améliorations
+
+- **Packaging silent-update DEB/RPM** (#457) — `nucleus-update-helper` est livré dans le payload
+  du paquet pour que `dpkg -S` / `rpm -qf` l'attribuent ; afterInstall n'installe que le polkit ;
+  `*.asc` détachés uploadés à côté des paquets. Voir
+  [Mises à jour sans mot de passe sous Linux](/docs/packaging/auto-update#mettre-en-place-les-mises-à-jour-sans-mot-de-passe-sur-linux).
+- **Relance AppImage après auto-update** (#465 / #178) — remplacement en place pendant que
+  l'ancien mount tient, environnement nettoyé au redémarrage (`APPDIR` / `LD_LIBRARY_PATH`
+  retirés). Voir [Formats pris en charge](/docs/packaging/auto-update#formats-pris-en-charge).
+- **Hotkeys portail Linux** (#455 / #264) — `shortcut_id` stable à partir de modifiers+keyCode,
+  `BindShortcuts` debouncé, `GlobalHotKeyManager.commitRegistrations()` et `portalShortcutId`.
+  Voir [Enregistrements portail Linux](/docs/os/global-hotkey#enregistrements-portail-linux).
+- **Rapport des entrées de metadata cleanup non résolvables** (#461 / #439) —
+  `cleanupGraalvmMetadata` signale les types introuvables ; option
+  `-Pnucleus.graalvm.cleanup.removeUnresolvable=true`. Voir
+  [Nettoyer les entrées manuelles](/docs/performance/graalvm/automatic-metadata#nettoyer-les-entrées-manuelles).
+- **Répertoires de metadata en inputs de `nativeImageCompile`** (#459 / #431) — éditer la
+  reachability metadata invalide la tâche d'image native au lieu de servir un binaire périmé.
+- **`mlProfileInference = false` réservé à Oracle** (#458 / #452) — les toolchains community
+  ignorent `-H:-MLProfileInference` (non reconnu) avec un avertissement. Voir
+  [Référence de graalvm { }](/docs/performance/graalvm/configuration#référence-de-graalvm--).
+
+### Corrections de bugs
+
+- **Drag OS sortant gèle l'hôte Tao** (#434) — Windows, macOS et Linux maintiennent la boucle
+  de rendu pendant `DoDragDrop` / AppKit / GTK via un `DragPump` partagé. Voir
+  [Glisser-déposer](/docs/input/drag-and-drop).
+- **Flash / décalage au resize Wayland** (#462 / #444) — paint à la dernière taille drawable
+  jusqu'à ce que `wl_egl_window_resize` s'applique au present suivant. Voir
+  [Wayland](/docs/windows/linux-wayland).
+- **Région opaque de la subsurface Compose sous Linux** (#447 / #446) —
+  `wl_surface.set_opaque_region` en préservant les coins transparents pour l'ombre CSD.
+- **SIGSEGV jpackage Linux sur longs classpaths** (#456 / #454) — après `jpackage`, le
+  `app.classpath` multi-entrées est réduit en pathing jar (contournement JDK-8380085).
+- **Racines FSEvents atteintes via un symlink** (#448 / #442) — les temp dirs macOS sous
+  `/var` → `/private/var` délivrent à nouveau les événements. Voir
+  [Observateur de fichiers](/docs/lifecycle/fs-watcher).
+- **SLF4J n'est plus forcé en init build-time** (#450 / #443) — évite les échecs d'image heap
+  avec les backends SLF4J 2.x run-time ; opt-in via `buildArgs` si besoin. Voir
+  [Définir des arguments de build](/docs/performance/graalvm/configuration#définir-les-arguments-de-build).
+- **Mismatch de toolchain `runWithNativeAgent`** (#451 / #437) — fork via `JavaLauncher` au
+  lieu d'une propriété `executable` en conflit.
+- **Neutralité EGL des popups / panneaux tray Linux** (série TextureView / #350) — les
+  couches popup et panneaux tray ne cassent plus la liaison EGL de la fenêtre ; popups
+  Wayland décalés par l'origine du contenu CSD.
+
+### Exemples
+
+- **mediafoundation-demo**, **avfoundation-demo**, **gstreamer-demo** — vidéo de bout en bout
+  dans `TextureView` sous Windows, macOS et Linux (builds native-image pour l'exemple GStreamer).
+
+---
+
+## v2.2.0
+
+**Sortie : 2026-08-03**
+
+### Faits marquants
+
+- **Scaffold de fenêtre et primitives de chrome.** Mises en page plein fenêtre sans abandonner le drag natif, les zones de caption ni les insets des feux de circulation. Composez le contenu via `WindowScaffold` avec `TitleBarPlacement.Docked` ou `Overlay`, et reconstruisez le chrome à partir d'API publiques : `Modifier.windowDragArea` / `noWindowDrag`, `WindowControls`, `windowGlassRegion` (macOS), `WindowsBackdrop` Windows 11 (Mica / Acrylic / MicaAlt), `WindowBackground` et `WindowAppearance`. Voir [Scaffold de fenêtre](/docs/windows/window-scaffold), [primitives de chrome](/docs/windows/window-scaffold#construire-une-barre-de-titre-personnalisée) et [matériaux de plateforme](/docs/windows/window-scaffold#accorder-la-fenêtre-au-thème-de-lapp).
+- **Les tâches GraalVM reflètent le pipeline JVM.** `runGraalvmNative` est la boucle de dev rapide (`-Ob` quick-build) ; l'optimisation configurée vit sur `runGraalvmNativeDistributable`. Les nouvelles tâches `createGraalvmNativeDistributable` et `packageGraalvmNativeDistributionForCurrentOS` correspondent à `createDistributable` / `packageDistributionForCurrentOS`. Le dossier d'app native atterrit sous `compose/binaries/<app>/graalvm-app`. Voir [Tâches & CI — surface publique](/docs/performance/graalvm/tasks-ci#tâches-gradle) et [emplacements de sortie](/docs/performance/graalvm/tasks-ci#organisation-de-la-sortie).
+- **Sélection typée du garbage collector.** `garbageCollector = GarbageCollector.Z` sur le chemin JVM et `graalvm { garbageCollector = NativeImageGarbageCollector.G1 }` pour les images natives. G1 est Oracle GraalVM + Linux uniquement et se dégrade avec un avertissement ailleurs. Les flags de pourcentage de tas suivent le collecteur choisi. Voir [Choisir un garbage collector](/docs/performance/graalvm/configuration#choisir-un-garbage-collector) et le [DSL Gradle](/docs/reference/gradle-dsl#application----jvmapplication).
+
+### Nouvelles fonctionnalités
+
+- **`WindowScaffold` + `TitleBarPlacement`** (#412, #129) — hôte de chrome indépendant du design system. `Docked` conserve la barre au-dessus du contenu ; `Overlay` remplit le contenu sur toute la hauteur et renvoie la hauteur mesurée de la barre en `PaddingValues` supérieur. Options `autoHideInFullscreen` et `passThroughToContent` sur `Overlay` pour les barres immersives et le hit-test traversant (#423). Voir [placement de la barre de titre](/docs/windows/window-scaffold#placer-la-barre-de-titre).
+- **Primitives de chrome pour barres de titre personnalisées** (#412) — `Modifier.windowDragArea` / `noWindowDrag`, `WindowControls` + `WindowControlsRenderer`, `WindowDoubleClickAction`, et `LocalWindowChromeInsets` pour placer le contenu autour des feux de circulation et du padding de bord KDE. Voir [primitives de chrome](/docs/windows/window-scaffold#construire-une-barre-de-titre-personnalisée), [zones de drag](/docs/windows/window-scaffold#ajouter-des-zones-de-drag) et [contrôles de fenêtre](/docs/windows/window-scaffold#placer-les-contrôles-de-fenêtre).
+- **Matériaux de plateforme** (#412) — `Modifier.windowGlassRegion` (panneaux sidebar/content/inspector à la System Settings sous macOS), `WindowsBackdrop` (Mica / Acrylic / MicaAlt DWM avec pin de tier), `WindowBackground` (couleur de clear depuis l'arbre de contenu), `WindowAppearance` (force clair/sombre sur les surfaces natives). Voir [matériaux de plateforme](/docs/windows/window-scaffold#accorder-la-fenêtre-au-thème-de-lapp), [verre macOS](/docs/windows/window-scaffold#ajouter-une-région-de-verre-macos) et [backdrops Windows 11](/docs/windows/window-scaffold#ajouter-un-backdrop-windows-11).
+- **`DecoratedWindow(transparent = true)` sur Tao** (#419) — transparence plein fenêtre pour les overlays « ghost ». À combiner avec `undecorated = true` pour des fenêtres sans cadre. AWT hors périmètre ; appeler le `DecoratedWindow` Tao (par ex. via `taoApplication`). Voir [overlays transparents](/docs/windows/window-scaffold#créer-une-fenêtre-transparente-sans-bordure) et [DecoratedWindow sur Tao](/docs/windows/window-scaffold).
+- **Ombre portée CSD GTK native** (#422) — les décorations côté client Linux suivent le motif hidden-titlebar pour que l'ombre suive correctement la fenêtre, y compris pendant un déplacement interactif. Voir [Notes DecoratedWindow](/docs/windows#notes).
+- **AccessKit sous Windows** (#420) — l'accessibilité Windows partage désormais le chemin filaire AccessKit avec Linux (provider UIA). Crates AccessKit mises à jour sur les deux plateformes ; les sondes AT-SPI Linux ont la même sévérité que sous Windows. Voir [Accessibilité](/docs/input/accessibility).
+- **`garbageCollector` dans le DSL JVM et native** (#408) — `GarbageCollector` (`SERIAL`, `PARALLEL`, `G1`, `Z`, `SHENANDOAH`, `EPSILON`) pour HotSpot ; `NativeImageGarbageCollector` (`SERIAL`, `G1`, `EPSILON`) pour `--gc=`. Non défini : ergonomie JVM / Serial de native-image. Voir [Choisir un garbage collector](/docs/performance/graalvm/configuration#choisir-un-garbage-collector) et [DSL Gradle — GraalVM](/docs/reference/gradle-dsl#graalvm--graalvmsettings).
+- **`NucleusApplicationScope` implémente `ApplicationScope` de Compose** (#372) — les bibliothèques scopées au plain `ApplicationScope` (par exemple ComposeNativeTray) se résolvent dans `nucleusApplication { }` sans jeu de surcharges séparé. Voir [Notes DecoratedWindow](/docs/windows#notes).
+
+### Écosystème (dépôts séparés)
+
+Publiés autour de la ligne 2.2 ; versionnés indépendamment de Nucleus :
+
+- **[compose-macos-26-ui](https://github.com/NucleusFramework/compose-macos-26-ui)** — design system macOS 26 + `MacosDecoratedWindow`.
+- **[compose-fluent-ui](https://github.com/NucleusFramework/compose-fluent-ui)** — Fluent Design + `FluentDecoratedWindow`.
+- **[yaru-compose-ui](https://github.com/NucleusFramework/yaru-compose-ui)** — design system Yaru / GNOME + `YaruDecoratedWindow`.
+
+### Améliorations
+
+- **Cohérence du nom de bundle `.app` macOS** (#409) — chaque artefact (DMG, ZIP, …) livre le même nom de bundle dérivé de `appName`, si bien que l'auto-update ne supprime plus un chemin pour échouer à en ouvrir un autre quand `appName != packageName`.
+- **Bascule plein écran Windows sans glitch** et parité de rampe de transition plein écran macOS (#412 / #413).
+- **Suivi du facteur de scale d'affichage macOS** quand la fenêtre change d'écran (#412). Voir [HiDPI par moniteur](/docs/windows/hidpi).
+
+### Corrections de bugs
+
+- **`setBounds` / resize de NsView sur les changements de layout** (#421) — les vues natives macOS embarquées mettent à jour leurs frames quand le layout Compose change. Voir [Vues natives](/docs/native-content/native-views).
+- **URI de deep link scheme-only** (#425 / #414) — `DeepLinkHandler` accepte les formes opaques du type `myapp:?query=…` (courantes via `xdg-open`), pas seulement les formes `scheme://` avec autorité. Les chemins de lecteur Windows restent rejetés. Voir [Deep links — fonctionnement](/docs/lifecycle/deep-links).
+- **Le gate hot-reload correspond au nom d'artefact Tao publié** (#424 / #415).
+
+---
+
+## v2.1.10
+
+**Sortie : 2026-07-26**
+
+### Corrections de bugs
+
+- **Résolution des library jars du JDK sur les JDK sans JMOD** (#407) — l'empaquetage ProGuard en release échouait sur les JDK qui ne livrent plus de répertoire `jmods` (Temurin 25+ après JEP 493). La tâche retombe sur l'extraction de l'image runtime avec `jimage extract` et passe une racine de classes par module. Les JDK qui livrent encore `jmods` gardent le chemin précédent.
+- **Arrêt du tracing d'ombre CSD pendant le drag de fenêtre** (#393 / #383) — l'ombre de la décoration côté client Linux ne laisse plus de traînée pendant un déplacement interactif.
+
+---
+
+## v2.1.9
+
+**Sortie : 2026-07-26**
+
+### Corrections de bugs
+
+- **Résistance à l'obfuscation pour tous les ponts JNI et les coroutines** (#405) — depuis l'activation par défaut d'`obfuscate = true` en 2.1.6, les builds de release plantaient à l'exécution. L'énumération module par module des règles de conservation JNI est remplacée par des règles génériques qui conservent le nom de toute classe `dev.nucleusframework` déclarant des méthodes natives ainsi que les objets `*Bridge`/`*Jni` dans leur intégralité, ce qui corrige les `UnsatisfiedLinkError` dans les modules oubliés par la liste (autolaunch, launcher-linux, notification-linux/macos, service-management-macos, system-info, taskbar-progress, graalvm-runtime). La suppression d'`allowoptimization` des règles de sûreté `kotlinx.**` corrige un `VerifyError` dans `ChannelsKt.trySendBlocking` ; le shrinking reste pleinement actif. Les builds natifs system-color et media-control invoquent désormais `build.bat` par chemin absolu, comme tous les autres modules.
+
+### CI
+
+- **JDK Microsoft sous Windows, Temurin ailleurs** (#406) — remplace la JBR comme JDK de `setup-nucleus`. Le Microsoft Build of OpenJDK est la seule distribution grand public à publier des builds windows-aarch64 en GA pour les majeures LTS actuelles, et `decorated-window-jbr` n'a pas besoin de JBR au build puisque l'API JBR provient de l'artefact `org.jetbrains.runtime:jbr-api`.
+
+---
+
+## v2.1.8
+
+**Sortie : 2026-07-26**
+
+### Nouvelles fonctionnalités
+
+- **Bloc de configuration `aotCache { }`** (#404) — expose le compromis de portabilité du cache AOT : `compatibility = NATIVE` restaure le comportement par défaut du JDK pour les builds locaux ou les parcs homogènes, et `extraTrainingJvmArgs` sert d'échappatoire pour l'exécution d'entraînement. `enableAotCache` continue de fonctionner comme raccourci.
+
+### Corrections de bugs
+
+- **Cache AOT portable entre CPU par défaut** (#404) — le cache AOT du JDK 25+ stocke aussi du code machine (blobs d'adaptateurs i2c/c2i) généré pour les capacités CPU de la machine d'entraînement, et HotSpot n'enregistre aucune information d'ISA pour cette région avant le JDK 27 : un cache construit sur un runner de CI mourait donc en `EXCEPTION_ILLEGAL_INSTRUCTION`/`SIGILL` sur un CPU plus restreint. Le cache se limite désormais aux métadonnées par défaut (`-XX:-AOTAdapterCaching` sur l'exécution d'entraînement comme sur le lanceur livré), ce qui conserve les gains de chargement et de liaison des classes sans toucher au JIT à l'exécution. `compatibility = NATIVE` émet un avertissement au build si le runtime embarqué est antérieur à la validation des capacités CPU ajoutée après le JDK 26.
+
+---
+
+## v2.1.7
+
+**Sortie : 2026-07-26**
+
+### Changements incompatibles
+
+- **GraalVM Community Edition devient la toolchain par défaut** (#403) — la toolchain provisionnée automatiquement était Oracle GraalVM, régie par les GraalVM Free Terms and Conditions. La GFTC n'autorise la redistribution du programme qu'à condition de ne facturer à vos licenciés aucuns frais liés à cette distribution ou à cet usage, et le plugin copie les bibliothèques du runtime GraalVM à côté de l'exécutable packagé — cette clause atteignait donc silencieusement toute application construite avec Nucleus. GraalVM CE (GPLv2 + Classpath Exception) ne comporte pas cette restriction et devient la valeur par défaut via `GraalvmDistribution.COMMUNITY`. Oracle GraalVM reste disponible derrière une activation explicite qui journalise un avertissement de licence. `-O3`, `--pgo` et `-H:AdvancedObfuscation` se dégradent en avertissement sous une toolchain communautaire, et `runWithPgoInstrument` n'est plus enregistrée du tout. La distribution est intégrée au répertoire d'installation et à la clé de cache CI pour qu'un téléchargement Oracle existant ne soit jamais réutilisé, et un `GRAALVM_HOME` dont la distribution contredit le DSL est ignoré.
+
+### Améliorations
+
+- **Provisionnement paresseux de la toolchain** (#403) — chaque fournisseur de toolchain se résout désormais dans `doFirst`, si bien qu'une synchronisation de l'IDE ou un `gradlew tasks` ne télécharge plus de JDK.
+
+### Corrections de bugs
+
+- **Résistance aux limites de débit de l'API GitHub lors de la résolution de la Community Edition** (#403) — une version épinglée (`"25.0.2"`) construit désormais l'URL de téléchargement directement au lieu de lister les releases, ce qui rend la solution documentée d'épinglage réellement utilisable hors ligne ; les étapes de build d'image native transmettent `GITHUB_TOKEN` pour authentifier l'appel à l'API des releases. Les versions flottantes (`"25"`, `"25i1"`) nécessitent toujours l'API.
+- **Décodage du `cpu_type` Mach-O dans l'ordre d'octets du fichier** (#402) — `MH_CIGAM_64` est justement le magic inversé par lequel commence sur disque toute dylib macOS petit-boutiste : `cpu_type` était donc lu inversé et chaque dylib « thin » remontait `arch=UNKNOWN`. Vérification croisée avec `lipo` sur 57 dylibs réelles : 44 étaient mal décodées auparavant, les 57 sont correctes désormais. `FAT_MAGIC_64` est également reconnu en plus de `FAT_MAGIC`, et la fusion chemin + en-tête est remontée dans `NativeLibArchDetector.detectEntry` pour que la transformation de strip en bénéficie aussi.
+- **Extraction de la bibliothèque native de l'architecture cible, et non de la première trouvée** (#401) — les bibliothèques natives dont le chemin dans le JAR porte une architecture mais aucun jeton d'OS étaient extraites pour la mauvaise architecture : `detectInfo` écartait l'architecture détectée depuis le chemin dès que l'OS valait `UNKNOWN`, et le tampon d'en-tête de 64 octets était trop petit pour atteindre le champ machine du format PE. Une DLL ARM64 pouvait ainsi gagner la course d'aplatissement sur une cible x64 et échouer au chargement. `detectInfo` fusionne maintenant champ par champ les informations du chemin et de l'en-tête, et lit 4096 octets d'en-tête. Corrige #399.
+
+---
+
+## v2.1.6
+
+**Sortie : 2026-07-23**
+
+### Nouvelles fonctionnalités
+
+- **Obfuscation avancée des images natives** (#389) — `graalvm { advancedObfuscation = true }` passe `-H:AdvancedObfuscation=` (Oracle GraalVM uniquement, conditionné à la toolchain résolue et avertissant sinon) afin d'obfusquer les noms de symboles inscrits dans le binaire : traces d'appels, heap dumps, `Class#getName`, chaînes. Les noms de réflexion et JNI issus des métadonnées d'atteignabilité sont préservés automatiquement, l'option est donc sûre pour JNI par construction. `-H:+UnlockExperimentalVMOptions` l'accompagne, et `--enable-sbom=export` conserve le SBOM comme artefact de build au lieu de l'embarquer et de re-divulguer la liste de dépendances que l'obfuscation masque.
+- **Règles ProGuard sûres pour l'obfuscation** (#389) — lorsque `proguard { obfuscate = true }`, un fichier `nucleus-obfuscation-safety-rules.pro` fourni avec le framework est injecté automatiquement pour préserver les noms du framework (`androidx.**`, `kotlinx.**`) tout en laissant le shrinking et l'optimisation actifs, de sorte que les runtimes Compose et Kotlin survivent au renommage et que seuls les paquets de l'application soient obfusqués. Évite le `ClassNotFoundException: androidx.compose.runtime.Composer`. Non injecté quand l'obfuscation est désactivée.
+- **Tas maximal par défaut adapté au bureau pour les images natives** (#390) — le Serial GC de native-image fixe le tas maximal à 80 % de la RAM physique, très au-delà de la norme d'une application de bureau. Nucleus inscrit désormais `-R:MaximumHeapSizePercent=25` par parité avec le `MaxRAMPercentage` de HotSpot, configurable via `graalvm { maxHeapSizePercent = N }` ou une valeur absolue `graalvm { maxHeapSize = "2g" }` (prioritaire). Ce ne sont que des valeurs par défaut, toujours surchargeables à l'exécution avec `-Xmx`.
+- **`--enable-native-access=ALL-UNNAMED` inscrit dans les images natives** (#390) — les modules natifs appellent `System.loadLibrary` depuis le module sans nom, ce qui depuis le JDK 24 (JEP 472) émet un avertissement de méthode restreinte et sera bloqué dans une version future. Le chemin d'exécution JVM passait déjà l'option ; le binaire natif démarre maintenant proprement lui aussi.
+- **Mise en pause de la boucle de rendu quand la fenêtre est minimisée** (#384) — chaque hôte de scène conditionne le corps de sa frame à `window.isMinimized` avant le tick de l'horloge de frames, si bien que les animations Compose se mettent en pause au lieu d'enregistrer et de présenter sur une surface masquée. C'est surtout critique sous Windows, où le swapchain en flip-model d'ANGLE ne signale jamais d'occlusion et n'exerce donc aucune contre-pression vsync pendant la minimisation ; la restauration relance explicitement un redraw.
+- **Jewel 0.39 et icônes IntelliJ 262** (#395) — passe Jewel en `0.39.1-262.9437.29`, ajoute les dépendances `intellij-icons-api`/`impl` requises par l'`IntUiTheme` de Jewel 0.39, et enregistre les initialisations au build et les entrées de réflexion nécessaires pour éviter un segfault de `Method.invoke` sous SVM.
+
+### Corrections de bugs
+
+- **Cadrage des références locales JNI sur les threads attachés en permanence** (#387) — les upcalls créant des objets sur des threads attachés en permanence ne dépilaient jamais leur frame locale, fuyant des références locales pendant toute la vie du processus. Le chemin tactile était le pire : `dispatch_touch` allouait trois `long[]` par événement, si bien qu'un glissement tactile prolongé faisait croître la table de références locales JNI jusqu'au débordement et à l'abandon de la JVM. Le corps de chacun de ces upcalls est désormais encapsulé dans `env.with_local_frame(...)`, couvrant les chemins tactile et de dépôt sous Linux, les liens profonds macOS et les trampolines d'actions d'accessibilité macOS/Windows.
+- **Purge des exceptions JNI en attente après les upcalls d'accessibilité et de liens profonds** (#385) — les callbacks natif-vers-JVM d'accessibilité et de liens profonds appelaient `NativeTaoBridge.dispatch*` sans `exception_check`/`exception_clear`, contrairement à tous les autres chemins de dispatch. Un gestionnaire Kotlin levant une exception la laissait en attente sur le thread de callback à longue durée de vie (AT-SPI/zbus, UIA, AppKit), rendant l'appel JNI suivant sur ce thread indéfini et, sous `panic = "abort"`, provoquant un abandon du processus dont le site de crash paraissait sans rapport. La garde est désormais appliquée aux 18 sites d'upcall.
+- **Migration de `-H:IncludeResources` vers les globs des métadonnées d'atteignabilité** (#389) — l'option dépréciée émettait un avertissement au build ; les motifs d'inclusion de ressources sont passés dans le `reachability-metadata.json` du module, à sémantique identique. Les globs génériques de polices et d'icônes sont volontairement conservés : ils couvrent les ressources embarquées dans les JAR de bibliothèques, comme les icônes SVG de Jewel, que l'`autoIncludeResources` par racine n'atteint pas.
+
+### Améliorations
+
+- **Extraction du glisser-déposer de scène partagé dans `TaoSceneDnD`** (#386) — déduplique les trois hôtes de scène par plateforme en un seul fichier partagé, en préservant le comportement propre à Linux où `has_files` reflète la présence d'une cible `text/uri-list`.
+- **Déplacement des métadonnées d'image native propres à Jewel dans `decorated-window-jewel`** (#395) — les initialisations au build et les entrées de réflexion de Jewel ne sont livrées qu'aux consommateurs de Jewel ; `graalvm-runtime` ne conserve que l'initialisation générique de slf4j.
+
+---
+
+## v2.1.5
+
+**Sortie : 2026-07-21**
+
+### Nouvelles fonctionnalités
+
+- **Inclusion automatique des ressources du projet dans l'image native** (#379) — les builds d'image native GraalVM embarquent désormais automatiquement les ressources propres à l'application, pas seulement celles du framework et de Compose.
+- **Application des règles ProGuard des dépendances** (#380) — ProGuard applique désormais les règles de conservation `META-INF/proguard` livrées dans les JAR de dépendances, si bien que les bibliothèques fournissant leurs propres règles fonctionnent sans configuration manuelle.
+
+### Corrections de bugs
+
+- **Durcissement issu de l'audit de Tao** (#378) — corrections de mémoire native et de cycle de vie, couverture de tests étendue, refactorisation de l'hôte de fenêtre et journalisation améliorée dans le backend Tao.
+- **Réimplémentation de l'ombre portée CSD Linux via une sous-surface `wl_shm` dédiée** (#381, #382) — remplace l'ombre portée de la décoration côté client de la 2.1.0 par une sous-surface Wayland qui s'affiche correctement.
+
+---
+
+## v2.1.4
+
+**Sortie : 2026-07-19**
+
+### Corrections de bugs
+
+- **Application des surcharges de couleur `TitleBarStyle` aux boutons de légende** (#377) — le backend Tao respecte désormais les surcharges de couleur de la barre de titre sur les boutons de contrôle (caption) de la fenêtre.
+
+### CI
+
+- **Mise en cache des builds natifs, fusion des artefacts par plateforme et annulation des exécutions obsolètes** (#375).
+- **Infrastructure de tests Tao à paliers** (#373) — un harnais de scène hors écran plus une suite de fenêtres « headful » pour `decorated-window-tao`.
+
+---
+
+## v2.1.3
+
+**Sortie : 2026-07-18**
+
+### Corrections de bugs
+
+- **Chargement de GTK avec `RTLD_LOCAL` sous Linux** (#368) — empêche l'interposition des symboles GTK d'écraser SQLite dans le backend Tao.
+- **Possession des répertoires `app`/`runtime` dans les paquets RPM** (#369) — le launcher jpackage trouve désormais son fichier `.cfg`.
+- **Exécution du hook de clic extérieur Windows sur un thread natif dédié** (#370) — le hook souris bas niveau `WH_MOUSE_LL` ne partage plus de thread, corrigeant la détection manquée des clics extérieurs.
+
+---
+
+## v2.1.2
+
+**Sortie : 2026-07-17**
+
+### Corrections de bugs
+
+- **Libération de la mémoire native du redimensionnement sous Windows** (#365) — le backend Tao libère la mémoire native allouée pour un glissement de redimensionnement à la fin du glissement.
+
+---
+
+## v2.1.1
+
+**Sortie : 2026-07-17**
+
+### Corrections de bugs
+
+- **Utilisation d'un `@argfile` sous Windows pour la compilation d'image native** (#364) — évite la limite de longueur de ligne de commande Windows lors des builds natifs GraalVM.
+
+---
+
+## v2.1.0
+
+**Sortie : 2026-07-17**
+
+### Faits marquants
+
+- **Oracle GraalVM est désormais la toolchain recommandée et par défaut.** Nucleus la télécharge et la met en cache automatiquement (`toolchain { }` — Innovation par défaut, `channel = GraalvmChannel.LTS` pour la LTS), et le backend Tao (par défaut) compile les images natives avec. Oracle GraalVM (l'édition auparavant appelée Enterprise) débloque les fonctionnalités avancées d'image native sur lesquelles Nucleus s'appuie — Profile-Guided Optimization, `-O3`, et les profils inférés par ML — que les éditions Community ne fournissent pas. Seul le backend AWT, déprécié, nécessite encore une installation locale de BellSoft Liberica NIK. Aucune étape `setup-graalvm` ; `GRAALVM_HOME` reste prioritaire.
+- **Compose Hot Reload fonctionne d'emblée.** Appliquez le plugin `org.jetbrains.compose.hot-reload` et lancez `hotRun` ; Nucleus résout le point d'entrée depuis `nucleus.application.mainClass`, sans configuration `ComposeHotRun`. `hotDev` sans `-PclassName` se comporte comme `hotRun`. Le hot reload n'était pas fonctionnel en 2.0.
+- **Profile-Guided Optimization intégrée.** Enregistrez un profil avec `runWithPgoInstrument`, committez-le, et les builds natifs ultérieurs l'appliquent automatiquement (`--pgo`). Oracle GraalVM uniquement.
+
+### Nouvelles fonctionnalités
+
+- **Compose Hot Reload sur le backend Tao.** Le sidecar dev-tools du Hot Reload suit désormais les fenêtres pilotées par Tao, pas seulement AWT, via un pont réflexif piloté par les callbacks de fenêtre Tao.
+- **`march` et `optimization` type-safe.** `march` est désormais `NativeImageMarch` (`NATIVE` / `COMPATIBILITY`) avec un défaut par plateforme ; `optimization` est `NativeImageOptimization` (`QUICK_BUILD`, `NONE`, `LEVEL_1`..`LEVEL_3`, `SIZE`). Nouveaux toggles `allCharsets` et `mlProfileInference`.
+- **Oracle GraalVM sous macOS.** Les images natives du backend Tao (par défaut) se construisent sur Oracle GraalVM sous macOS (arm64) ; le backend AWT, déprécié, nécessite encore BellSoft Liberica NIK. Les Mac Intel retombent sur Liberica NIK.
+- **`CompressionLevel.Ultra`.** Nouveau niveau de compression qui recompresse en plus le DMG macOS en LZMA (ULMO, ~20 % plus petit) et le `.deb` Linux avec `xz -9e` (~25 % plus petit). `Maximum` n'exécute plus ces étapes de post-traitement.
+- **Couleur de clear thématisée et ombre portée CSD Linux.** Les hôtes Tao peignent une couleur de clear thématisée ; les fenêtres décorées Linux reproduisent l'ombre portée de la décoration côté client GTK.
+
+### Améliorations
+
+- **Images natives plus petites.** `optimization = NativeImageOptimization.SIZE` (`-Os`) plus le stripping automatique de l'exécutable sous Linux et macOS récupèrent des dizaines de Mo.
+- **`--enable-native-access=ALL-UNNAMED` par défaut.** Ajouté aux arguments JVM par défaut (tâche run et launcher empaqueté) pour que l'accès natif JNI sous JDK 24+ (JEP 472) n'émette plus d'avertissement.
+- **Téléchargement automatique de la toolchain GraalVM** supprime l'installation manuelle de NIK auparavant requise pour les builds natifs.
+- **Reachability metadata repository** — version par défaut passée à `1.1.4` (depuis `0.10.6`).
+- **ProGuard** — version par défaut passée à `7.9.1`.
+
+### Corrections de bugs
+
+- **Alignement de la version de Compose Hot Reload avec la release livrée avec Compose** et durcissement du pont Tao — un écart de version arrête désormais le sidecar pour cette fenêtre au lieu de crasher l'application.
+- **Suppression de l'ombre native sur les panneaux popup macOS** dans le backend Tao.
+
+---
+
+## v2.0.7
+
+**Sortie : 2026-07-14**
+
+### Corrections de bugs
+
+- **`march` par défaut en compatibilité pour des binaires portables** (#344) — les images natives GraalVM ciblent désormais un CPU de base par défaut au lieu de la machine de build, si bien que les binaires distribués s'exécutent sur du matériel plus ancien.
+
+---
+
+## v2.0.6
+
+**Sortie : 2026-07-14**
+
+### Corrections de bugs
+
+- **Intégration de `libjsound` dans l'image native** (#341) — Java Sound fonctionne désormais dans les builds d'image native GraalVM.
+- **Exécution des toasts WinRT Windows sur un thread MTA dédié** (#342) — corrige la livraison des notifications sous Windows.
+
+---
+
+## v2.0.5
+
+**Sortie : 2026-07-14**
+
+### Corrections de bugs
+
+- **`Dispatchers.Main` fonctionne sans boucle Tao active** (#337) — le dispatch principal des coroutines ne nécessite plus une boucle d'événements Tao active.
+
+---
+
+## v2.0.4
+
+**Sortie : 2026-07-13**
+
+### Corrections de bugs
+
+- **`cleanupNativeLibs` fonctionne pour les projets Kotlin Multiplatform** (#335).
+
+---
+
+## v2.0.3
+
+**Sortie : 2026-07-13**
+
+### Nouvelles fonctionnalités
+
+- **`dockIconFollowsWindows`** (#334) — contrôle la visibilité de l'icône du dock pour les apps de barre de menu / tray sous macOS.
+
+---
+
+## v2.0.2
+
+**Sortie : 2026-07-13**
+
+### Corrections de bugs
+
+- **Application de `org.jetbrains.compose` aux côtés de Nucleus** (#331) — le plugin Nucleus n'entre plus en conflit quand le plugin JetBrains Compose est appliqué au même projet.
+
+---
+
+## v2.0.1
+
+**Sortie : 2026-07-13**
+
+### Corrections de bugs
+
+- **Feux de circulation pré-Tahoe + règles ProGuard du menu macOS** (#310) — corrige les boutons feux de circulation de fenêtre sous les versions de macOS antérieures à Tahoe et ajoute les règles ProGuard manquantes pour le menu macOS.
+
+---
+
+## v2.0.0
+
+**Sortie : 2026-05-14**
+
+### Faits marquants
+
+- **Renommage du plugin et du namespace.** `id("dev.nucleusframework")`, groupe Maven `dev.nucleusframework`, racine Kotlin `dev.nucleusframework.*`. Voir [migrer depuis 1.x](/docs/2.5/migrate/from-1.x).
+- **Point d'entrée parapluie `nucleusApplication { }`.** Lock single-instance, livraison des deep-links, init GraalVM, entraînement AOT, priming AutoLaunch et AUMID — tout est automatique.
+- **Backend Tao (`decorated-window-tao`).** Chemin sans AWT piloté par la crate Rust `tao`. Wayland natif, multi-touch, pression et inclinaison du stylet, popups natifs, drag-and-drop avec diagnostics, `NativeView` embarqué pour tout `NSView` / `HWND` / `GtkWidget`.
+- **`DecoratedWindow` / `DecoratedDialog` comme extensions de `NucleusApplicationScope`** — dispatch indépendant du backend, `MaterialDecoratedWindow` et `JewelDecoratedWindow` suivent le même schéma. CompositionLocals pontés à travers la frontière de scène Tao.
+- **Liquid Glass macOS via patch `vtool`.** `LC_BUILD_VERSION` fixé au SDK 26 sur le launcher pour que n'importe quel JDK puisse activer Liquid Glass au runtime — plus besoin d'un JDK compilé avec Xcode 26. Répertoires `.icon` en couches pris en charge sur macOS 26+.
+- **GraalVM Native Image : alpha.** Analyseur de bytecode statique pour les métadonnées de réflexion, `CleanupGraalvmMetadataTask`, métadonnées L1 par bibliothèque avec filtrage conditionnel au classpath. Pipeline d'empaquetage de bout en bout (DMG, NSIS, DEB) pour les images natives.

@@ -1,0 +1,193 @@
+---
+title: App links
+description: Ouvrez votre app Nucleus depuis des liens https:// vérifiés sur un domaine qui vous appartient, via les app URI handlers AppX sous Windows et les Universal Links sur macOS.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
+
+Les app links permettent à un lien `https://` sur un domaine qui vous appartient d'ouvrir votre app
+au lieu du navigateur. C'est l'équivalent desktop des Android App Links. Le lien atteint le même
+`onDeepLink { }` qu'un [schéma d'URL personnalisé](/docs/lifecycle/deep-links) : vous n'ajoutez
+aucun code runtime.
+
+| Plateforme | Support | Mécanisme |
+|---|---|---|
+| Windows, AppX / MSIX | Oui | `windows.appUriHandler` |
+| Windows, NSIS / MSI / Portable | Non, pas d'identité de package. Le build avertit | |
+| macOS, build signé avec un profil accordant Associated Domains | Oui | Universal Links |
+| macOS, build non signé ou ad hoc, ou sans un tel profil | Non, ignoré. Le build avertit ou journalise | |
+| Linux | Non | freedesktop n'a pas de mécanisme de liens vérifiés |
+
+## Déclarer les hôtes
+
+```kotlin title="build.gradle.kts"
+nucleus.application {
+    nativeDistributions {
+        protocol("MyApp", "myapp")               // schéma personnalisé, tous les formats
+        appLinks("example.com", "*.example.com") // liens https:// : AppX, builds macOS signés
+        macOS {
+            provisioningProfile.set(file("packaging/MyApp.provisionprofile")) // requis sur macOS
+        }
+    }
+}
+```
+
+`appLinks(vararg hosts)` prend des noms d'hôte nus, sans schéma, port ni chemin. Un `*.` initial
+couvre tous les sous-domaines. `*.example.com` correspond à `a.example.com` mais pas à
+`example.com` : déclarez les deux si vous avez besoin des deux. Le plugin met les hôtes en
+minuscules, supprime les doublons et fait échouer le build sur tout ce qui n'est pas un nom d'hôte.
+
+Chaque hôte prouve qu'il fait confiance à votre app avec un fichier qu'il sert sous
+`/.well-known/`. Tant que l'OS ne l'a pas vérifié, les liens continuent de s'ouvrir dans le
+navigateur.
+
+<Callout type="warn">
+Ne déclarez jamais `protocol("MyApp", "https")` pour capter les liens web. Cela enregistre votre
+app comme navigateur web pour toutes les URL `https://`, et non comme handler de votre domaine.
+</Callout>
+
+## Recevoir le lien
+
+Traitez-le comme n'importe quel deep link :
+
+```kotlin
+fun main(args: Array<String>) = nucleusApplication(args) {
+    onDeepLink { uri: URI -> navigateTo(uri) } // https://example.com/path?q=1
+
+    DecoratedWindow(onCloseRequest = ::exitApplication) { /* ... */ }
+}
+```
+
+Sous Windows, l'OS démarre l'app avec l'URL complète en premier argument, et le verrou
+d'[instance unique](/docs/lifecycle/single-instance) la transmet à une instance en cours. Sur
+macOS, le lien arrive sous forme d'activité utilisateur, au démarrage à froid comme dans une app
+déjà lancée.
+
+## Configurer Windows
+
+Les app links exigent une identité de package : seul le format `AppX` les enregistre. NSIS, MSI,
+Portable et les autres formats Windows ignorent `appLinks(...)` et affichent un avertissement.
+Configurez le package comme décrit dans
+[Construire un package AppX ou MSIX](/docs/packaging/windows#construire-un-package-appx-ou-msix).
+
+Servez ce fichier à `https://<host>/.well-known/windows-app-web-link`, sans extension, en HTTPS et
+sans redirection :
+
+```json title=".well-known/windows-app-web-link"
+[
+  {
+    "packageFamilyName": "MyCompany.MyApp_xxxxxxxxxxxxx",
+    "paths": ["*"],
+    "excludePaths": [],
+    "allowSubdomains": true
+  }
+]
+```
+
+`packageFamilyName` est le nom de famille de votre package, que `Get-AppxPackage` affiche pour un
+package installé. `allowSubdomains` est nécessaire pour un hôte en `*.`. Vérifiez le fichier avant
+de le publier :
+
+```bat
+%windir%\System32\AppHostRegistrationVerifier.exe example.com MyCompany.MyApp_xxxxxxxxxxxxx windows-app-web-link
+```
+
+Aucune sortie signifie que le fichier est valide. Windows revalide l'hôte selon son propre
+calendrier, entre le jour même et 8 jours plus tard d'après Microsoft.
+
+### Tester sous Windows
+
+1. Installez le package. Un package sideloadé ou enregistré en mode développeur ouvre les liens de
+   ses hôtes même quand la validation a échoué : vous pouvez tester avant que le fichier soit en
+   ligne. Une installation depuis le Store dépend du fichier hébergé.
+2. Lancez `Start-Process 'https://example.com/test'` dans PowerShell, ou ouvrez le lien depuis
+   Win+R ou une autre app.
+3. La première fois pour chaque hôte, Windows demande quelle app doit ouvrir le site : la vôtre ou
+   le navigateur par défaut. Paramètres, Applications, Applications pour les sites web liste chaque
+   hôte avec un interrupteur.
+
+Les liens cliqués dans Chrome ou Edge restent dans le navigateur. Les liens `http://` sur un hôte
+déclaré ouvrent aussi l'app.
+
+## Configurer macOS
+
+Les Universal Links reposent sur l'entitlement `com.apple.developer.associated-domains`. macOS
+refuse de lancer une app qui le revendique sans profil de provisionnement intégré qui l'accorde,
+pour les builds Developer ID comme pour ceux de l'App Store. Le plugin ne l'ajoute donc que si
+toutes ces conditions sont réunies :
+
+- Le build est signé avec une vraie identité (`macOS { signing { sign.set(true) } }`). Les builds
+  non signés et ad hoc, comme `runDistributable` en développement, l'ignorent.
+- `macOS { provisioningProfile }` pointe vers un profil qui accorde Associated Domains. Activez la
+  capability sur votre App ID dans le portail Apple Developer, puis régénérez le profil. Sans
+  profil, ou avec un profil sans cette capability, le build avertit et laisse les entitlements
+  intacts.
+
+Le plugin copie alors le profil dans `Contents/embedded.provisionprofile` et signe le bundle avec
+`applinks:<host>` pour chaque hôte. Il ajoute aussi `com.apple.application-identifier` et
+`com.apple.developer.team-identifier` depuis le profil quand vos entitlements ne les contiennent
+pas. Cela s'applique à `createDistributable` et à chaque DMG, ZIP et PKG signé, en JVM comme en
+GraalVM.
+
+Si votre `entitlementsFile` déclare déjà `com.apple.developer.associated-domains`, par exemple
+`applinks:example.com?mode=developer`, le plugin l'utilise tel quel.
+
+Servez ce fichier à `https://<host>/.well-known/apple-app-site-association`, sans extension et sans
+redirection :
+
+```json title=".well-known/apple-app-site-association"
+{
+  "applinks": {
+    "details": [
+      { "appIDs": ["TEAMID.com.example.myapp"], "components": [{ "/": "/app/*" }] }
+    ]
+  }
+}
+```
+
+`appIDs` contient votre team ID et votre `bundleID`. Limitez `components` aux chemins que votre
+app traite : tous les autres continuent de s'ouvrir dans le navigateur. macOS récupère le fichier
+via le CDN d'Apple, et `https://app-site-association.cdn-apple.com/a/v1/<host>` montre ce que le
+CDN détient. GitHub Pages le sert en `application/octet-stream`, ce qui fonctionne.
+
+### Tester sur macOS
+
+1. Construisez une app signée, puis vérifiez ses entitlements :
+   `codesign -d --entitlements - --xml MyApp.app | plutil -p -` doit lister `applinks:<host>`.
+2. Installez l'app, par exemple dans `~/Applications`, et lancez-la une fois.
+3. Dans Safari, ouvrez un lien sur votre hôte. Safari charge la page et affiche une bannière qui
+   propose de l'ouvrir dans votre app. Son bouton Ouvrir livre le lien à `onDeepLink`.
+
+Une URL tapée dans la barre d'adresse, ou passée à `open https://…`, se charge toujours dans le
+navigateur. Chrome ignore les Universal Links.
+
+<Accordions>
+<Accordion title="En coulisses">
+
+- En AppX, `appLinks(...)` devient une extension `windows.appUriHandler` avec un `uap3:Host` par
+  hôte exact et un `uap5:Host` par joker. Le plugin la fusionne avec les extensions des
+  [widgets](/docs/os/widgets) et vos propres `customExtensions` dans le fichier unique
+  qu'accepte electron-builder.
+- Windows passe l'URL en `argv[0]` de l'exécutable full trust, que `DeepLinkHandler` lit déjà.
+- Sur macOS, Safari transmet le lien à AppKit sous forme de `NSUserActivity`. Le délégué d'app de
+  Tao convertit sa `webpageURL` en le même événement qu'un Apple Event de schéma personnalisé, qui
+  atteint `onDeepLink`.
+
+</Accordion>
+</Accordions>
+
+## Référence de l'API
+
+| Symbole | Notes |
+|---|---|
+| `appLinks(vararg hosts)` | DSL Gradle dans `nativeDistributions`. Noms d'hôte nus, un `*.` initial facultatif. |
+| `appLinkHosts` | `MutableList<String>`, les hôtes collectés par `appLinks`. |
+| `macOS { provisioningProfile }` | Requis sur macOS : un profil accordant Associated Domains. |
+| `NucleusApplicationScope.onDeepLink(block: (URI) -> Unit)` | Reçoit l'URI `https://`. |
+
+## Et ensuite
+
+- [Deep links](/docs/lifecycle/deep-links) : schémas d'URL personnalisés et `DeepLinkHandler`.
+- [Construire pour Windows](/docs/packaging/windows#construire-un-package-appx-ou-msix) : le package AppX.
+- [Signature du code](/docs/packaging/code-signing) : l'identité de signature macOS dont les app links ont besoin.

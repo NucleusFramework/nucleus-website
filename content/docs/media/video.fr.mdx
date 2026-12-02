@@ -1,0 +1,158 @@
+---
+title: Vidéo
+description: Affichez une vidéo avec VideoPlayerSurface, construisez vos contrôles sur VideoPlayerState, et ajoutez plein écran, sous-titres, picture-in-picture et miniatures.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+`VideoPlayerState` est le lecteur ; `VideoPlayerSurface` l'affiche. L'état vit tant que vous le
+retenez : une surface retirée puis remise (un élément de liste recyclé, un écran quitté puis
+retrouvé) montre la même image et la lecture continue.
+
+<ModuleRequirements module="media-player" />
+
+## Créer le lecteur
+
+```kotlin
+val player = rememberVideoPlayerState()
+```
+
+Hors composition, `createVideoPlayerState()` en renvoie un que vous libérez vous-même avec
+`dispose()`. Les deux acceptent un `AudioMode` (le lecteur met en pause, baisse ou mélange l'audio
+des autres apps, sous Android et iOS) et un `CacheConfig` (un cache disque des médias diffusés,
+sous Android et iOS).
+
+## Ouvrir un média
+
+```kotlin
+player.openUri("https://example.com/movie.mp4")             // lit dès qu'il est prêt
+player.openUri(uri, InitialPlayerState.PAUSE)               // affiche l'image 0, en pause
+player.openUri(uri, headers = mapOf("Authorization" to "Bearer …"))
+player.openFile(platformFile)                               // un PlatformFile FileKit
+player.openAsset("videos/intro.mp4")                        // assets Android, bundle iOS
+```
+
+Une ouverture passe `isLoading` à vrai, puis `hasMedia` une fois le média prêt, avec `duration` et
+`metadata` remplis. Une ouverture en pause affiche l'image 0. Le volume, la vitesse et la boucle
+sont conservés d'un média à l'autre.
+
+## L'afficher
+
+```kotlin
+VideoPlayerSurface(
+    playerState = player,
+    modifier = Modifier.fillMaxSize(),
+    contentScale = ContentScale.Fit,
+) {
+    // Du Compose dessiné par-dessus la vidéo : vos contrôles
+    PlayerControls(player)
+}
+```
+
+`contentScale` suit le `ContentScale` de Compose (`Fit`, `Crop`, `FillBounds`…) ; l'image est
+découpée à la surface. La surcouche est du Compose ordinaire, sur toutes les plateformes.
+
+## Construire les contrôles
+
+```kotlin
+@Composable
+fun PlayerControls(player: VideoPlayerState) {
+    Column {
+        Slider(
+            value = player.sliderPos,
+            onValueChange = { player.seekStart(it) },   // ne déplace que le curseur
+            onValueChangeFinished = { player.seekFinished() },
+            valueRange = 0f..1000f,
+        )
+        Row {
+            IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
+                Icon(if (player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null)
+            }
+            Text("${player.positionText} / ${player.durationText}")
+        }
+    }
+}
+```
+
+| Membre | Rôle |
+| ------ | ---- |
+| `play()` / `pause()` / `stop()` | `stop()` met en pause et revient à 0, le média reste chargé |
+| `seekTo(value)` | `value` est une position de curseur, `0..1000` sur toute la durée |
+| `seekStart(value)` / `seekFinished()` | Un glissement : le curseur bouge, le seek a lieu au relâchement |
+| `currentTime` / `duration` | En secondes ; `positionText` / `durationText` sont formatés |
+| `volume` | `0..1` |
+| `playbackSpeed` | Limitée à la plage prise en charge |
+| `loop` | Reprend au début à la fin ; `onRestart` est appelé à chaque tour au lieu de `onPlaybackEnded` |
+| `onPlaybackEnded` | Appelé une fois quand le média se termine sans `loop` |
+| `metadata` | Titre, taille (affichée : rotation appliquée), cadence, débit, type MIME, canaux et fréquence audio ; un champ que la plateforme ne fournit pas reste `null` |
+| `error` / `clearError()` | `SourceError`, `NetworkError`, `CodecError` ou `UnknownError` |
+
+Chaque appel est sûr depuis n'importe quel thread et rend la main tout de suite : `isPlaying`
+vaut `true` dès que `play()` revient.
+
+## Passer en plein écran
+
+```kotlin
+player.toggleFullscreen()   // ou player.isFullscreen = true
+```
+
+Sur desktop, la vidéo s'ouvre dans une fenêtre Nucleus en vrai plein écran ; sous Android et iOS
+elle occupe l'écran ; sur le web elle utilise le plein écran du navigateur, et Échap remet
+`isFullscreen` à faux.
+
+## Ajouter des sous-titres
+
+Des fichiers SRT et WebVTT externes, dessinés par Compose par-dessus la vidéo :
+
+```kotlin
+player.selectSubtitleTrack(
+    SubtitleTrack(label = "Français", language = "fr", src = "https://example.com/movie.fr.vtt"),
+)
+player.subtitleTextStyle = TextStyle(color = Color.White, fontSize = 18.sp)
+player.subtitleBackgroundColor = Color.Black.copy(alpha = 0.6f)
+player.disableSubtitles()
+```
+
+Les sous-titres portés par un flux (HLS, DASH) sont des pistes : voir
+[Streaming](/docs/media/streaming#pistes-et-sous-titres).
+
+## Picture-in-picture
+
+Sous Android et iOS :
+
+```kotlin
+player.isPipEnabled = true          // Android : passe en PiP quand l'utilisateur quitte l'app
+val result = player.enterPip()      // Success, NotSupported, NotEnabled ou NotPossible
+```
+
+`isPipSupported` indique si la plateforme le propose, `isPipActive` si le lecteur y est. Sous
+Android, déclarez `android:supportsPictureInPicture="true"` sur l'activité.
+
+## Miniatures
+
+`loadVideoThumbnail` décode l'image qui contient une position, sans lecteur, pour les aperçus de
+barre de progression ou les images de chapitre :
+
+```kotlin
+val preview: ImageBitmap? = loadVideoThumbnail(
+    uri = "https://example.com/movie.mp4",
+    positionMs = 42_000,
+    maxSize = 160,                       // côté le plus long, proportions conservées
+)
+```
+
+Elle renvoie l'image qu'un lecteur en pause montrerait à cet endroit. Android utilise
+`MediaMetadataRetriever`, Windows un lecteur de source Media Foundation dédié, Linux un pipeline GStreamer dédié, macOS et iOS
+`AVAssetImageGenerator` sans tolérance de temps, le web une `<video>` cachée dessinée dans un
+canvas.
+
+<Callout type="info">
+Sur le web, les miniatures marchent pour les fichiers que l'élément lit, pas pour HLS ni DASH, et
+un média d'une autre origine doit autoriser le CORS.
+</Callout>
+
+## Et ensuite
+
+- [Streaming](/docs/media/streaming) : HLS, DASH, le direct et les pistes.
+- [Contrôle de lecture](/docs/media/playback) : playlists, modes de seek et effets audio.
+- [Support par plateforme](/docs/media/platform-support) : ce que chaque plateforme fait différemment.

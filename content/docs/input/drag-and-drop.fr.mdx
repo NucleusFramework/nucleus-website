@@ -1,0 +1,194 @@
+---
+title: Glisser-déposer
+description: Recevez les fichiers déposés sur une fenêtre et faites-en glisser des fichiers ou du texte avec l'API de glisser-déposer de Compose.
+---
+
+import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
+
+Le glisser-déposer passe par les modifiers Compose standard, `Modifier.dragAndDropTarget` et
+`Modifier.dragAndDropSource`, et est fourni avec `nucleus-application`. Les deux demandent
+`@OptIn(ExperimentalComposeUiApi::class)`.
+
+![Deux fichiers glissés depuis le Finder sur la zone de dépôt, qui s'allume ; puis report.pdf glissé hors de l'app dans le dossier du Finder](/assets/docs/input/drag-and-drop-finder.gif)
+
+## Recevoir des fichiers déposés
+
+```kotlin
+val target = remember {
+    object : DragAndDropTarget {
+        override fun onDrop(event: DragAndDropEvent): Boolean {
+            @Suppress("UNCHECKED_CAST")
+            val files = event.awtTransferable
+                .getTransferData(DataFlavor.javaFileListFlavor) as List<File>
+            onFiles(files)
+            return files.isNotEmpty()
+        }
+    }
+}
+
+Box(Modifier.fillMaxSize().dragAndDropTarget(shouldStartDragAndDrop = { true }, target = target))
+```
+
+Renvoyez `true` depuis `onDrop` pour accepter les données.
+
+- Sous macOS, les dépôts entrants ne transportent que des fichiers. Windows et Linux transmettent
+  aussi le texte et les URL déposés. Le HTML n'est pas transmis.
+- La liste est disponible pendant le survol : `shouldStartDragAndDrop`, `onEntered` et `onMoved`
+  peuvent accepter ou refuser un glisser selon ses chemins ou ses extensions. `onDrop` lit le
+  contenu réellement déposé.
+- Sous Windows, les chemins arrivent un instant après l'entrée du glisser. D'ici là, la liste est
+  vide et la fenêtre propose une copie ; l'acceptation se décide à l'arrivée des chemins, ou au
+  dépôt si l'utilisateur relâche avant.
+- Les popups [`TrayApp`](/docs/os/tray/tray-app) acceptent les dépôts par le même modifier.
+
+## Recevoir du texte et des liens déposés
+
+Sous Windows et Linux, une fenêtre accepte le texte brut et les liens, par exemple un lien ou une
+image glissés depuis un navigateur. Lisez-les via `event.taoPayload`
+(`dev.nucleusframework.window.tao`) :
+
+```kotlin
+override fun onDrop(event: DragAndDropEvent): Boolean {
+    val payload = event.taoPayload ?: return false
+    val link = payload.uris.firstOrNull()
+    val text = payload.text
+    val files = payload.files
+    // …
+    return true
+}
+```
+
+| Propriété | Contient |
+| --- | --- |
+| `files` | Les chemins absolus des fichiers glissés |
+| `text` | Le texte brut proposé par la source, ou `null` |
+| `uris` | Les URI qui ne sont pas des fichiers, comme un lien. Les fichiers n'y sont jamais répétés |
+
+`taoPayload` vaut `null` pour un événement qui ne vient pas d'une fenêtre Nucleus. Les mêmes
+données sont dans `event.awtTransferable` :
+
+| Flavor | Renvoie |
+| --- | --- |
+| `DataFlavor.javaFileListFlavor` | Les fichiers |
+| `DataFlavor.stringFlavor` | Le texte, sinon les URI, sinon les chemins des fichiers, un par ligne |
+| `text/uri-list` | Les URI, une par ligne |
+| `application/x-java-url` | La première URI, en `java.net.URL` |
+
+Les événements de survol portent ce que la plateforme a pu lire avant le dépôt. L'événement de
+dépôt porte toujours le contenu complet.
+
+## Faire glisser des données hors de la fenêtre
+
+Enveloppez un `Transferable` AWT qui propose `javaFileListFlavor`, `stringFlavor`, ou les deux :
+
+```kotlin
+Modifier.dragAndDropSource { _ ->
+    DragAndDropTransferData(
+        transferable = DragAndDropTransferable(StringSelection("Hello from Nucleus")),
+        supportedActions = listOf(DragAndDropTransferAction.Copy),
+        onTransferCompleted = { action -> /* null en cas d'annulation */ },
+    )
+}
+```
+
+Sans fichier ni texte dans le transferable, aucun glisser ne démarre. Votre fenêtre continue de se
+dessiner quand le curseur en sort.
+
+## Transporter un glisser entre fenêtres sous Wayland
+
+Sous Wayland natif, une fenêtre ne peut ni lire ni fixer sa position à l'écran
+(`TaoWindow.canPlaceOnScreen` vaut `false`) : la source d'un glisser entre deux de vos fenêtres
+ne sait donc pas au-dessus de quelle fenêtre se trouve le pointeur. L'API de glisser par transfert
+fait passer ce glisser par la session de glisser-déposer de la plateforme : la fenêtre sous le
+pointeur résout le dépôt, et la source applique le résultat. Les
+[satellites](/docs/tool-windows/satellites) et les [onglets](/docs/tool-windows/tabs) s'en servent
+pour leurs propres glissers. Utilisez-la pour une disposition de docking ou d'onglets qui vous est
+propre. Elle est `@ExperimentalNucleusApi` et se trouve dans
+`dev.nucleusframework.window.tao.workspace`.
+
+Implémentez `TransferDrag` pour la session, et gardez le glisser en cours là où toutes les
+fenêtres le voient :
+
+```kotlin
+// Un seul glisser en cours par processus, visible de toutes les fenêtres
+var currentDrag: PanelDrag? by mutableStateOf(null)
+
+@OptIn(ExperimentalNucleusApi::class)
+class PanelDrag(val panelId: String) : TransferDrag {
+    override val title = "Layers"
+    override val ghostSizePx = Size(240f, 32f)
+    override val ghostSource = TransferGhostSource.None
+    var zone: DropZone? = null
+
+    override fun end() {
+        zone?.let { movePanel(panelId, it) }
+        currentDrag = null
+    }
+
+    override fun cancel() {
+        currentDrag = null
+    }
+}
+```
+
+Placez `Modifier.transferDragHandle` sur la poignée de la source. `begin` renvoie la session, ou
+`null` pour refuser le glisser :
+
+```kotlin
+val window = LocalTaoWindow.current ?: return
+Box(
+    Modifier.transferDragHandle(
+        key = "layers",
+        window = window,
+        begin = { PanelDrag("layers").also { currentDrag = it } },
+    ),
+)
+```
+
+Dans chaque fenêtre qui accepte le dépôt, n'acceptez que pendant qu'une session est en cours, et
+résolvez `DragAndDropEvent.positionInWindowPx()` par rapport à vos zones de dépôt :
+
+```kotlin
+val target = remember {
+    object : DragAndDropTarget {
+        override fun onDrop(event: DragAndDropEvent): Boolean {
+            val drag = currentDrag ?: return false
+            drag.zone = zoneAt(event.positionInWindowPx()) ?: return false
+            return true
+        }
+    }
+}
+Box(Modifier.dragAndDropTarget(shouldStartDragAndDrop = { currentDrag != null }, target = target))
+```
+
+`end()` s'exécute sur la source une fois la session de la plateforme terminée, qu'un dépôt ait eu
+lieu ou non.
+
+- `ghostSource` choisit ce que montre l'icône de glisser : `TransferGhostSource.WholeWindow`,
+  `Region(rectPx)` pour une partie de la fenêtre source, ou `None` pour une carte qui affiche
+  `title`.
+- Le paramètre `gesture` prend un `TransferDragGesture`. Son `onDrag` garde le pointeur tant qu'il
+  renvoie `false` : une barre d'onglets peut ainsi réordonner localement avant que la session ne
+  démarre. La valeur par défaut, `TransferDragGesture.Immediate`, passe la main dès que le pointeur
+  dépasse le seuil de glissement.
+- Linux uniquement. Ailleurs, la session ne démarre pas et `cancel()` est appelé. Testez
+  `canPlaceOnScreen` et déplacez de vraies fenêtres sur les autres plateformes.
+
+<Accordions>
+<Accordion title="En coulisses">
+
+- Nucleus n'installe aucun `DropTarget` AWT, et lire `awtTransferable` ne démarre pas le toolkit
+  AWT.
+- Pour diagnostiquer un glisser qui ne démarre pas, lisez `TaoDnDDiagnostics.lastMessage`
+  (`dev.nucleusframework.window.tao`) : il contient la dernière raison d'un glisser ignoré.
+
+</Accordion>
+</Accordions>
+
+## Et ensuite
+
+- [Icônes de pointeur](/docs/input/pointer-icons) : afficher un curseur de préhension ou d'interdiction pendant un glisser.
+- [Onglets](/docs/tool-windows/tabs) : détacher et fusionner des onglets sur la même session de glisser.
+- [Fenêtres d'outils](/docs/tool-windows#deux-façons-de-transporter-un-glissement) : comment les
+  satellites et les onglets choisissent un type de glisser.
+- [Gestes trackpad](/docs/input/trackpad-gestures) : pans et zoom par pincement.

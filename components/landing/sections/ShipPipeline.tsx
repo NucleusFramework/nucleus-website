@@ -1,36 +1,22 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { SectionHeading } from '@/components/landing/SectionHeading';
 import { type Lang, shipT, pick } from '@/lib/landing-i18n';
 
 interface ShipPipelineProps {
   lang: Lang;
+  /** Where the last stage publishes: a GitHub release, or the stores. */
+  target?: 'direct' | 'stores';
 }
 
-const ACTIONS: Array<{ nameKey: keyof typeof shipT; descKey: keyof typeof shipT; accent: string }> = [
-  { nameKey: 'a1Name', descKey: 'a1Desc', accent: 'blue' },
-  { nameKey: 'a2Name', descKey: 'a2Desc', accent: 'gold' },
-  { nameKey: 'a3Name', descKey: 'a3Desc', accent: 'gold' },
-  { nameKey: 'a4Name', descKey: 'a4Desc', accent: 'purple' },
-  { nameKey: 'a5Name', descKey: 'a5Desc', accent: 'cyan' },
-  { nameKey: 'a6Name', descKey: 'a6Desc', accent: 'orange' },
-];
-
-export function ShipPipeline({ lang }: ShipPipelineProps) {
+/** The tag-to-release pipeline, without a heading: the publishing section frames it. */
+export function ShipPipeline({ lang, target = 'direct' }: ShipPipelineProps) {
   const docsHref = lang === 'fr' ? '/fr/docs/packaging/ci-cd' : '/en/docs/packaging/ci-cd';
   const ubuntu = pick(shipT.osUbuntu, lang);
   const windows = pick(shipT.osWindows, lang);
   const macos = pick(shipT.osMacos, lang);
 
   return (
-    <section className="ship" id="ship">
-      <div className="section-inner">
-        <SectionHeading
-          eyebrow={pick(shipT.eyebrow, lang)}
-          title={pick(shipT.title, lang)}
-          subtitle={pick(shipT.subtitle, lang)}
-        />
-
+    <>
         {/* Pipeline visualization */}
         <div className="ship-pipe">
           <div className="ship-stage ship-stage-trigger">
@@ -62,28 +48,14 @@ export function ShipPipeline({ lang }: ShipPipelineProps) {
 
           <ShipArrow />
 
-          <div className="ship-stage ship-stage-release">
-            <div className="ship-stage-tag">{pick(shipT.stageRelease, lang)}</div>
-            <div className="ship-stage-title">{pick(shipT.stageReleaseSub, lang)}</div>
-          </div>
-        </div>
-
-        {/* Action grid */}
-        <div className="ship-actions-head">
-          <span className="ship-actions-label">{pick(shipT.actionsLabel, lang)}</span>
-          <span className="ship-actions-line" aria-hidden="true"/>
-        </div>
-
-        <div className="ship-actions">
-          {ACTIONS.map(({ nameKey, descKey, accent }) => (
-            <div key={nameKey} className={`ship-action ship-action-${accent}`}>
-              <div className="ship-action-head">
-                <span className="ship-action-dot" aria-hidden="true"/>
-                <code className="ship-action-name">{pick(shipT[nameKey] as { en: string; fr: string }, lang)}</code>
-              </div>
-              <p className="ship-action-desc">{pick(shipT[descKey] as { en: string; fr: string }, lang)}</p>
+          <div className="ship-stage ship-stage-release" key={target}>
+            <div className="ship-stage-tag">
+              {pick(target === 'direct' ? shipT.stageRelease : shipT.stageStores, lang)}
             </div>
-          ))}
+            <div className="ship-stage-title">
+              {pick(target === 'direct' ? shipT.stageReleaseSub : shipT.stageStoresSub, lang)}
+            </div>
+          </div>
         </div>
 
         <div className="ship-cta">
@@ -94,8 +66,7 @@ export function ShipPipeline({ lang }: ShipPipelineProps) {
             </svg>
           </Link>
         </div>
-      </div>
-    </section>
+    </>
   );
 }
 

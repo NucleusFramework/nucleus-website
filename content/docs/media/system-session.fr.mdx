@@ -1,0 +1,84 @@
+---
+title: Session système
+description: Affichez ce qui joue sur l'écran verrouillé, dans la notification et dans le centre média du système, et répondez aux touches média et aux boutons de casque avec media-session.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+`media-session` relie un lecteur aux contrôles média du système : l'élément en cours (titre,
+artiste, pochette), s'il joue, sa position, et suivant / précédent quand la playlist en a. Leurs
+commandes reviennent au lecteur : lecture, pause, bascule, arrêt, suivant, précédent, seek.
+
+<ModuleRequirements module="media-session" />
+
+| Plateforme | Contrôles système |
+| ---------- | ----------------- |
+| Android | Une `MediaSession` Media3 : notification, écran verrouillé, casques, Android Auto |
+| iOS | `MPNowPlayingInfoCenter` et `MPRemoteCommandCenter` |
+| Web | `navigator.mediaSession` |
+| Desktop | [`media-control`](/docs/os/media-control) : SMTC sous Windows, À l'écoute sous macOS |
+
+<Callout type="info" title="media-session ou media-control ?">
+`media-session` pilote les contrôles à partir d'un lecteur Nucleus, tout seul, sur toutes les
+plateformes. Sur desktop, il s'appuie sur [`media-control`](/docs/os/media-control), le module
+desktop bas niveau où vous poussez vous-même les métadonnées et l'état et gérez les commandes :
+utilisez-le directement avec votre propre lecteur.
+</Callout>
+
+## Ajouter la dépendance
+
+```kotlin title="build.gradle.kts"
+commonMain.dependencies {
+    implementation("dev.nucleusframework:nucleus.media-session:<version>")
+}
+```
+
+## Relier un lecteur
+
+Dans Compose, tant que le lecteur est à l'écran :
+
+```kotlin
+MediaSessionEffect(player.playback)   // ou audioPlayer.playback
+```
+
+Hors composition, `MediaSessionBinding(playback)` relie jusqu'à ce que vous appeliez `close()`.
+
+Le titre, l'artiste et la pochette viennent des `MediaItem` de la playlist, le titre des
+métadonnées du média sinon :
+
+```kotlin
+player.setPlaylist(
+    listOf(MediaItem(url, title = "Épisode 12", artist = "L'émission", artworkUri = coverUrl)),
+)
+```
+
+## Android : lecture en arrière-plan
+
+Déclarez le service dans le manifeste de votre app ; la session affiche alors une notification et
+la lecture continue quand l'app quitte l'écran :
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+<application>
+    <service
+        android:name="dev.nucleusframework.mediaplayer.session.NucleusPlaybackService"
+        android:foregroundServiceType="mediaPlayback"
+        android:exported="true">
+        <intent-filter>
+            <action android:name="androidx.media3.session.MediaSessionService" />
+        </intent-filter>
+    </service>
+</application>
+```
+
+<Callout type="info">
+Sur desktop, SMTC et MPRIS identifient l'app par l'id et l'AUMID qu'injecte le plugin Gradle
+Nucleus : voir [Contrôles média](/docs/os/media-control).
+</Callout>
+
+## Et ensuite
+
+- [Contrôle de lecture](/docs/media/playback) : la playlist que parcourent les contrôles.
+- [Contrôles média](/docs/os/media-control) : le module desktop sous-jacent, utilisable seul.

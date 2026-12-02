@@ -1,0 +1,88 @@
+---
+title: Créer une app de barre de menus
+description: Une app qui vit dans la zone de notification ou la barre de menus, ouvre sa fenêtre à la demande, démarre au login et notifie l'utilisateur.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+L'app garde une icône dans la barre de menus macOS, la zone de notification Windows ou le panneau
+Linux. Sa fenêtre s'ouvre depuis l'icône et se masque au lieu de quitter. L'utilisateur active le
+démarrage au login depuis le menu, et une notification rouvre la fenêtre.
+
+## Ajouter les modules
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("dev.nucleusframework:nucleus.nucleus-application:<version>")
+    implementation("dev.nucleusframework:nucleus.tray:<version>")
+    implementation("dev.nucleusframework:nucleus.autolaunch:<version>")
+    implementation("dev.nucleusframework:nucleus.notification-common:<version>")
+}
+```
+
+## Assembler le tout
+
+```kotlin
+import dev.nucleusframework.application.Window
+import dev.nucleusframework.application.nucleusApplication
+import dev.nucleusframework.autolaunch.AutoLaunch
+import dev.nucleusframework.autolaunch.AutoLaunchState
+import dev.nucleusframework.tray.Tray
+
+fun main(args: Array<String>) = nucleusApplication(args, dockIconFollowsWindows = true) {
+    // Started by the OS at login: stay in the tray until the user asks for the window.
+    var windowVisible by remember { mutableStateOf(!AutoLaunch.wasStartedAtLogin(args)) }
+    var launchAtLogin by remember { mutableStateOf(AutoLaunch.state() == AutoLaunchState.ENABLED) }
+
+    Tray(icon = Icons.Default.Sync, tooltip = "Sync", primaryAction = { windowVisible = true }) {
+        Item(label = "Ouvrir") { windowVisible = true }
+        CheckableItem(
+            label = "Lancer au démarrage",
+            checked = launchAtLogin,
+            onCheckedChange = { on ->
+                if (on) AutoLaunch.enable() else AutoLaunch.disable()
+                launchAtLogin = AutoLaunch.state() == AutoLaunchState.ENABLED
+            },
+        )
+        Divider()
+        Item(label = "Quitter") { exitApplication() }
+    }
+
+    // Closing hides the window: the app keeps running in the tray.
+    Window(onCloseRequest = { windowVisible = false }, visible = windowVisible, title = "Sync") {
+        SyncScreen(onSynced = { count ->
+            notification(
+                title = "Synchronisation terminée",
+                message = "$count fichiers mis à jour",
+                onActivated = { windowVisible = true },
+            ).send()
+        })
+    }
+}
+```
+
+- `dockIconFollowsWindows = true` en fait une app de barre de menus sur macOS : pas d'icône dans le
+  Dock tant que la fenêtre est masquée. Les autres systèmes l'ignorent.
+- `wasStartedAtLogin(args)` a besoin des `args` de `main` : sous Windows (MSI, NSIS) et Flatpak,
+  l'entrée de login passe `--nucleus-autostart` ; macOS, MSIX et systemd sont détectés sans.
+- `launchAtLogin` est relu depuis `AutoLaunch.state()` car l'utilisateur peut le refuser dans les
+  réglages du système. Quand l'état vaut `DISABLED_BY_USER`, appelez `AutoLaunch.openSystemSettings()`.
+
+## Limites par plateforme
+
+<Callout type="warn">
+GNOME de base n'affiche les icônes de zone de notification qu'avec l'extension AppIndicator ; KDE
+Plasma et Ubuntu les affichent par défaut. Sous GNOME, un clic simple ouvre le menu et un double clic
+lance `primaryAction`.
+</Callout>
+
+- Le démarrage au login passe par SMAppService sur macOS 13+ ; `state()` vaut `UNSUPPORTED` avant.
+- macOS ne délivre les notifications qu'à une app empaquetée que l'utilisateur a autorisée : appelez
+  `NotificationCenter.requestAuthorization` une fois et testez avec `./gradlew runDistributable`.
+
+## Et ensuite
+
+- [Menu de la zone de notification](/docs/os/tray/menu) : sous-menus, icônes et éléments pilotés par l'état.
+- [Tray app](/docs/os/tray/tray-app) : une fenêtre popup ancrée à l'icône au lieu d'un menu.
+- [Démarrage au login](/docs/lifecycle/background/launch-at-login) : chaque backend et ses états.
+- [Notifications](/docs/os/notifications) : boutons, options par plateforme et fermeture.

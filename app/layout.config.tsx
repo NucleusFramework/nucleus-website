@@ -2,8 +2,7 @@ import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
 import { asset, SITE } from '@/lib/site';
 import { SlackIcon } from '@/components/icons/Slack';
 
-export function baseOptionsFor(lang: string): BaseLayoutProps {
-  const p = (path: string) => `/${lang}${path}`;
+export function baseOptionsFor(_lang: string): BaseLayoutProps {
   return {
     nav: {
       title: (
@@ -15,12 +14,8 @@ export function baseOptionsFor(lang: string): BaseLayoutProps {
     },
     // Icon button in the docs navbar (fumadocs `getLinks` appends it).
     githubUrl: SITE.github,
+    // Only icons: the docs home, migration, roadmap and changelog are already in the page tree.
     links: [
-      { text: 'Docs', url: p('/docs') },
-      { text: lang === 'fr' ? 'Migrer avec l’IA' : 'Migrate with AI', url: p('/docs/migrate/ai-agent') },
-      { text: 'Roadmap', url: p('/docs/roadmap') },
-      { text: 'Changelog', url: p('/docs/changelog') },
-      { text: 'GitHub', url: SITE.github, external: true },
       {
         type: 'icon',
         url: SITE.slack,

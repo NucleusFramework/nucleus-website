@@ -32,6 +32,28 @@ function parseFrontmatter(raw) {
   return { data, body: raw.slice(m[0].length) };
 }
 
+// Plain-text form of <ModuleRequirements module="..." />, from the same data as the component.
+const MODULE_REQUIREMENTS = JSON.parse(
+  fs.readFileSync(path.join(process.cwd(), 'lib/module-requirements.json'), 'utf8'),
+).modules;
+// Multiplatform modules: their requirements only concern the desktop builds.
+const MULTIPLATFORM = JSON.parse(
+  fs.readFileSync(path.join(process.cwd(), 'lib/module-multiplatform.json'), 'utf8'),
+).modules;
+const LEVEL_TEXT = { required: 'required', recommended: 'recommended', no: 'not needed' };
+function describeRequirements(names) {
+  return names
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((name) => {
+      const req = MODULE_REQUIREMENTS[name];
+      if (!req) throw new Error(`ModuleRequirements: unknown module "${name}"`);
+      const note = req.note && req.plugin !== 'no' ? ` ${req.note.en}` : '';
+      return `> \`${name}\`${MULTIPLATFORM[name] ? ' (desktop builds)' : ''}: Gradle plugin ${LEVEL_TEXT[req.plugin]}, window runtime ${LEVEL_TEXT[req.windowRuntime]}.${note}`;
+    })
+    .join('\n');
+}
+
 // Strip MDX-only wrapper components (Callout, Tabs, Tab) and fumadocs-ui imports,
 // but never touch the inside of fenced code blocks (Kotlin generics like List<String>
 // would otherwise look like JSX tags).
@@ -44,6 +66,7 @@ function cleanBody(body) {
       text = text.replace(/^import\s+\{[^}]*\}\s+from\s+['"]fumadocs-ui[^'"]*['"];?\s*$/gm, '');
       text = text.replace(/<Callout[^>]*>\n?/g, '').replace(/<\/Callout>\n?/g, '');
       text = text.replace(/<Version[^>]*\/>\n?/g, '');
+      text = text.replace(/<ModuleRequirements\s+module=["']([^"']+)["']\s*\/>/g, (_, names) => describeRequirements(names));
       text = text.replace(/<Tabs[^>]*>\n?/g, '').replace(/<\/Tabs>\n?/g, '');
       text = text.replace(/<Tab\s+value=["']([^"']+)["']>\n?/g, '\n**$1**\n\n');
       text = text.replace(/<\/Tab>\n?/g, '');

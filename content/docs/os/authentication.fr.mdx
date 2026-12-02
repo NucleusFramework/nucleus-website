@@ -1,0 +1,312 @@
+---
+title: Authentification
+description: Demandez à l'OS de confirmer la présence du propriétaire de l'appareil, avec Touch ID, Face ID, Windows Hello, BiometricPrompt sous Android ou polkit, depuis du code Kotlin Multiplatform.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
+
+`authentication` demande au système d'exploitation de confirmer que le propriétaire de l'appareil
+est présent, avec la fenêtre d'authentification du système. Votre application apprend seulement si
+la vérification a réussi : elle ne voit jamais de mot de passe ni de donnée biométrique. C'est un
+module Kotlin Multiplatform : les mêmes appels fonctionnent sur desktop, Android et iOS.
+
+<ModuleRequirements module="authentication" />
+
+| Plateforme | Fenêtre d'authentification | Politique `Biometrics` |
+| --- | --- | --- |
+| Windows | Windows Hello (visage, empreinte, code PIN). Le mot de passe du compte via CredUI quand Hello n'est pas configuré | Non |
+| macOS | LocalAuthentication `LAContext` : Touch ID, Apple Watch ou le mot de passe de session | Oui |
+| Linux | polkit : l'agent polkit du bureau demande le mot de passe d'une action déclarée par votre application | Non |
+| Android 9+ (API 28) | `BiometricPrompt` du framework, avec le verrouillage de l'écran en repli à partir de l'API 29 | Oui |
+| iOS | `LAContext` : Face ID ou Touch ID, avec le code d'accès en repli | Oui |
+
+<Callout type="warn">
+C'est un verrou, pas une clé. Un succès ne libère rien de cryptographique : un processus capable de
+modifier votre application peut sauter la vérification. Servez-vous-en pour « confirmer avant
+d'afficher la clé d'API », pas pour protéger un secret stocké : gardez les secrets dans un
+stockage qui ne les libère qu'après la même vérification, comme le contrôle d'accès du Trousseau
+ou l'Android Keystore.
+</Callout>
+
+## Ajouter la dépendance
+
+```kotlin title="build.gradle.kts"
+// commonMain in a KMP project, dependencies { } in a JVM desktop app
+implementation("dev.nucleusframework:nucleus.authentication:<version>")
+```
+
+`nucleus-application` ne l'apporte pas : ajoutez-le vous-même pour appeler
+`NucleusWindow.authenticate`.
+
+## Vérifier la disponibilité
+
+`Authenticator.availability(policy)` vous dit, sans rien afficher, si une demande peut apparaître
+et quel capteur l'appareil possède. Posez la question avant de proposer un bouton « Déverrouiller
+avec Touch ID », pas après un échec :
+
+```kotlin
+import dev.nucleusframework.authentication.Authenticator
+
+val availability = Authenticator.availability(AuthenticationPolicy.Biometrics)
+if (availability.isAvailable) {
+    showUnlockButton(availability.biometry) // Fingerprint, Face, Iris, Unknown or None
+} else {
+    println("${availability.error}: ${availability.message}")
+}
+```
+
+- `isAvailable` vaut `true` quand `error` est `null`. `message` reprend les mots de la plateforme
+  sur l'erreur.
+- `biometry` indique le capteur de l'appareil, configuré ou non. Windows Hello et les appareils
+  Android à plusieurs capteurs renvoient `Unknown`. Linux renvoie toujours `None`.
+- `Authenticator.isSupported` vaut `false` quand la plateforme n'a pas de backend : sur desktop,
+  quand la bibliothèque native n'a pas été chargée, et sous Android avant l'API 28.
+  `availability()` renvoie alors `Unsupported`.
+- Sous Linux, `availability()` vérifie que polkit répond sur le bus système. Elle ne vérifie pas
+  votre identifiant d'action : une action non déclarée n'échoue qu'au moment d'authentifier.
+
+## Authentifier
+
+```kotlin
+scope.launch {
+    try {
+        Authenticator.authenticate(
+            AuthenticationPrompt(
+                reason = "unlock your vault",
+                linuxActionId = "com.example.app.unlock", // required on Linux, see below
+            ),
+        )
+        showVault()
+    } catch (e: AuthenticationException) {
+        if (e.error != AuthenticationError.UserCanceled) showError(e.error)
+    }
+}
+```
+
+- `authenticate` suspend jusqu'à la réponse de l'utilisateur. Elle rend la main quand le
+  propriétaire s'est authentifié et lève `AuthenticationException` sinon. Appelez-la depuis
+  n'importe quel dispatcher : chaque plateforme passe d'elle-même sur son thread d'interface.
+- Annuler la coroutine appelante ferme la demande et reprend l'appelant immédiatement avec une
+  `CancellationException`. Une réponse tardive est ignorée. Windows Hello fait exception : voir
+  [Limites](#limites).
+- Un `reason` vide échoue avec `InvalidPrompt` avant tout affichage.
+
+`AuthenticationPrompt` porte le texte. Chaque plateforme affiche ce qu'elle peut :
+
+| Propriété | Affichage |
+| --- | --- |
+| `reason` | Obligatoire. Le `localizedReason` sur les plateformes Apple (« *App* essaie de *reason* » sous macOS), le message de Windows Hello et de la demande de mot de passe, le sous-titre sous Android. Non affiché sous Linux |
+| `title` | Le titre de la demande Android (le libellé de l'application si `null`) et la légende de la demande de mot de passe Windows |
+| `cancelLabel` | Le bouton d'annulation sur les plateformes Apple et dans la demande Android limitée à la biométrie. Le libellé localisé de la plateforme si `null` |
+| `linuxActionId` | L'action polkit à vérifier sous Linux, obligatoire là-bas. polkit affiche le message de l'action, pas `reason` |
+
+### Choisir une politique
+
+`AuthenticationPolicy` définit ce qui vaut preuve :
+
+- `DeviceOwner` (par défaut) : la biométrie, ou ce qui déverrouille l'appareil à la place. C'est
+  le code d'accès ou le verrouillage de l'écran, le mot de passe de session macOS ou une Apple
+  Watch, le code PIN Windows Hello ou le mot de passe du compte, ou le mot de passe que demande
+  l'agent polkit.
+- `Biometrics` : la biométrie uniquement. Windows ne peut pas l'imposer, car Hello accepte toujours
+  son code PIN, et Linux non plus, car c'est PAM qui décide comment polkit authentifie.
+  `authenticate` y échoue avec `UnsupportedPolicy` plutôt que d'accepter moins, et `availability()`
+  renvoie la même erreur.
+
+Sous macOS et iOS, `Biometrics` masque le repli « Saisir le mot de passe ». Sous Android, elle
+n'accepte que la biométrie forte et ajoute un bouton d'annulation.
+
+## Choisir la fenêtre parente
+
+Sous Windows, la fenêtre de Hello et la demande de mot de passe sont modales à une fenêtre. Avec
+`nucleus-application`, appelez `authenticate` sur la fenêtre qui fait la demande :
+
+```kotlin
+val window = LocalNucleusWindow.current
+scope.launch {
+    window.authenticate(AuthenticationPrompt(reason = "unlock your vault"))
+}
+```
+
+Sans `nucleus-application`, passez un `AuthenticationParent` sur la JVM :
+
+```kotlin
+Authenticator.authenticate(
+    prompt,
+    parent = AuthenticationParent.Windows(taoWindow.nativeHandle), // the Tao window's HWND
+)
+```
+
+`AuthenticationParent.Auto`, la valeur par défaut, prend la fenêtre de l'application au premier
+plan. Une fenêtre enfant est remplacée par sa fenêtre de premier niveau. Seul Windows utilise le
+parent : le panneau macOS et la fenêtre de l'agent polkit appartiennent au système.
+
+Sous Android, la demande s'affiche depuis l'activité au premier plan. La surcharge
+`Authenticator.authenticate(prompt, policy, activity)` en désigne une explicitement.
+
+## Configurer chaque plateforme
+
+### macOS
+
+Aucun entitlement ni clé `Info.plist` n'est nécessaire. Le panneau Touch ID est modal au système
+et affiche le nom de votre application avant `reason`.
+
+### iOS
+
+Déclarez `NSFaceIDUsageDescription` dans l'`Info.plist` de l'application pour utiliser Face ID :
+
+```xml title="Info.plist"
+<key>NSFaceIDUsageDescription</key>
+<string>Unlocks your vault with Face ID.</string>
+```
+
+Une demande sans réponse expire d'elle-même au bout d'environ cinq minutes, avec `SystemCanceled`.
+
+### Windows
+
+Aucune capacité de manifeste. Quand Windows Hello est configuré, sa fenêtre accepte le visage,
+l'empreinte ou le code PIN. Sinon, une demande CredUI réclame le mot de passe du compte courant ;
+les identifiants d'un autre compte échouent avec `Failed`. Une stratégie de groupe qui désactive
+Hello aboutit à `DisabledByPolicy`.
+
+### Linux
+
+polkit ne fait de demande que pour une action déclarée par un fichier `.policy` installé, et sa
+fenêtre affiche le message de ce fichier. Déclarez l'action dans le plugin Nucleus : les paquets
+Deb, RPM et Pacman l'installent sous `/usr/share/polkit-1/actions/` et la retirent à la
+désinstallation.
+
+```kotlin title="build.gradle.kts"
+nucleus.application {
+    nativeDistributions {
+        linux {
+            polkitActions {
+                action("com.example.app.unlock") {
+                    message = "Authentication is required to unlock Example"
+                    // allowActive = PolkitAuthorization.AuthSelf (default): the user's own password
+                }
+            }
+        }
+    }
+}
+```
+
+- `message` est obligatoire et tient sur une ligne. `description` est ce que liste `pkaction`, le
+  message par défaut.
+- `allowActive`, `allowInactive` et `allowAny` prennent une `PolkitAuthorization` : `No`, `Yes`,
+  `AuthSelf`, `AuthSelfKeep`, `AuthAdmin` ou `AuthAdminKeep`. `AuthSelf` demande le mot de passe
+  de l'utilisateur, `AuthAdmin` celui d'un administrateur, et les variantes `*Keep` retiennent la
+  réponse quelques minutes. Par défaut : `AuthSelf` pour la session active, `No` pour les autres.
+- Une action que l'utilisateur ne peut jamais effectuer (`No`) échoue avec `DisabledByPolicy`, sans
+  demande. Un `linuxActionId` absent, ou une action qu'aucun fichier `.policy` ne déclare, échoue
+  avec `InvalidPrompt`.
+
+Si vous empaquetez sans le plugin, installez vous-même le fichier équivalent :
+
+```xml title="/usr/share/polkit-1/actions/com.example.app.unlock.policy"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <action id="com.example.app.unlock">
+    <description>Unlock Example</description>
+    <message>Authentication is required to unlock Example</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>
+```
+
+Flatpak, Snap et AppImage ne peuvent pas installer de fichiers système : le plugin n'y livre pas
+l'action, qui doit déjà être déclarée sur l'hôte. Dans un Flatpak, ajoutez aussi
+`--system-talk-name=org.freedesktop.PolicyKit1` aux [finish args](/docs/packaging/linux#construire-un-bundle-flatpak).
+Sans lui, chaque appel échoue avec `Unavailable`.
+
+### Android
+
+Le manifeste de la bibliothèque déclare `USE_BIOMETRIC`, une permission normale accordée à
+l'installation, et un `ContentProvider` qui suit l'activité au premier plan. Retirer ce provider
+désactive la bibliothèque. Le module fonctionne dès l'API 21, mais la demande exige l'API 28 :
+avant, `isSupported` vaut `false`.
+
+## Gérer les erreurs
+
+`AuthenticationException.error` est une `AuthenticationError`. Le message de l'exception vient de
+la plateforme quand elle en a fourni un.
+
+| Valeur | Signification |
+| --- | --- |
+| `UserCanceled` | L'utilisateur a fermé la demande |
+| `AppCanceled` | L'application a fermé la demande en dehors de la coroutine appelante |
+| `SystemCanceled` | Le système l'a fermée : une autre application est passée au premier plan, l'écran s'est verrouillé, l'activité a disparu, ou personne n'a répondu pendant plusieurs minutes |
+| `Failed` | L'utilisateur n'a pas pu prouver son identité |
+| `Lockout` | Trop d'échecs : la biométrie est bloquée jusqu'à la saisie du code de l'appareil |
+| `NotEnrolled` | L'appareil a le capteur, mais aucune empreinte ni aucun visage n'est enregistré |
+| `NoCredential` | Aucun code d'accès, verrouillage de l'écran ou Windows Hello n'est configuré |
+| `Unavailable` | Pas de capteur utilisable, pas d'agent polkit, ou une version d'Android sans la demande |
+| `DisabledByPolicy` | Désactivé par un administrateur : stratégie de groupe Windows, ou action polkit refusée à l'utilisateur |
+| `Busy` | Le capteur est occupé par une autre demande |
+| `NotInteractive` | Le processus ne peut pas afficher d'interface pour l'instant (plateformes Apple) |
+| `UnsupportedPolicy` | La plateforme ne peut pas imposer la politique : `Biometrics` sous Windows et Linux |
+| `InvalidPrompt` | Un `reason` vide, pas de `linuxActionId` sous Linux, ou une action qu'aucun fichier `.policy` ne déclare |
+| `Unsupported` | Pas de backend sur cette plateforme, ou la bibliothèque native n'a pas été chargée |
+| `Platform` | L'API de la plateforme a échoué ; lisez le message |
+
+Annuler la coroutine appelante ne produit jamais `AppCanceled` : elle lève `CancellationException`.
+
+## Limites
+
+- **Windows Hello peut survivre à une annulation.** L'appelant reprend toujours immédiatement,
+  mais la fenêtre de Hello appartient au système, qui peut la laisser à l'écran jusqu'à ce que
+  l'utilisateur la ferme. Y répondre ne change alors plus rien. Windows n'affiche qu'une demande
+  Hello à la fois : une nouvelle demande attend donc jusqu'à 15 secondes qu'une fenêtre annulée se
+  ferme. La demande de mot de passe CredUI, elle, se ferme à l'annulation.
+- **Pas de vérification limitée à la biométrie sous Windows et Linux.** `Biometrics` y échoue avec
+  `UnsupportedPolicy`. Un lecteur d'empreintes sous Linux ne sert que si la pile PAM du système le
+  propose à l'agent polkit, ce que votre application ne contrôle pas.
+- **Linux affiche le message de l'action**, pas `reason`, et sa fenêtre n'a pas de parent.
+- **polkit dans un Flatpak.** L'application s'identifie auprès de polkit par son nom D-Bus : la
+  vérification fonctionne donc dans l'espace de PID propre au sandbox. L'action doit tout de même
+  être déclarée sur l'hôte.
+
+<Accordions>
+<Accordion title="Sous le capot">
+
+- Le desktop passe par une bibliothèque JNI Rust, `nucleus_authentication`, dérivée de
+  `robius-authentication`. Android et iOS sont en Kotlin pur.
+- macOS et iOS appellent `LAContext.evaluatePolicy` avec un contexte neuf à chaque demande, et
+  annulent avec `LAContext.invalidate()`.
+- Windows appelle `UserConsentVerifier` via son interop de fenêtre, et vérifie le mot de passe
+  CredUI avec `LogonUserW`.
+- Linux appelle `CheckAuthorization` de polkit sur D-Bus en autorisant l'interaction, sous le nom
+  unique de la connexion sur le bus, et annule avec `CancelCheckAuthorization`.
+- Android utilise le `BiometricPrompt` du framework, pas `androidx.biometric` : aucune dépendance
+  AndroidX ni `FragmentActivity` requise.
+- L'artefact JVM embarque les métadonnées de réflexion GraalVM.
+
+</Accordion>
+</Accordions>
+
+## Référence de l'API
+
+| Symbole | Notes |
+| --- | --- |
+| `Authenticator.isSupported` | Indique si la plateforme a un backend |
+| `Authenticator.availability(policy = DeviceOwner)` | `suspend`, renvoie `AuthenticationAvailability(biometry, error, message)` sans rien afficher |
+| `Authenticator.authenticate(prompt, policy = DeviceOwner)` | `suspend`, lève `AuthenticationException` |
+| `Authenticator.authenticate(prompt, policy, parent)` | JVM : rattachée à un `AuthenticationParent` (`Auto` ou `Windows(hwnd)`) |
+| `Authenticator.authenticate(prompt, policy, activity)` | Android : affichée depuis cette `Activity` |
+| `NucleusWindow.authenticate(prompt, policy = DeviceOwner)` | Dans `nucleus-application` : rattache la demande à la fenêtre sous Windows |
+| `AuthenticationPrompt(reason, title, cancelLabel, linuxActionId)` | Le texte de la demande |
+| `AuthenticationPolicy` | `DeviceOwner`, `Biometrics` |
+| `BiometryType` | `None`, `Fingerprint`, `Face`, `Iris`, `Unknown` |
+
+## Et ensuite
+
+- [Localisation](/docs/os/location) : un autre module Kotlin Multiplatform.
+- [Construire pour Linux](/docs/packaging/linux) : les formats Deb, RPM, Pacman et Flatpak.
+- [Sandboxing](/docs/packaging/sandboxing) : le sandbox Flatpak.

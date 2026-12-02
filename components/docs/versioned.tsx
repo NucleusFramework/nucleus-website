@@ -6,10 +6,20 @@ import { DocsLayout } from 'fumadocs-ui/layouts/docs';
 import defaultMdxComponents from 'fumadocs-ui/mdx';
 import { DOC_VERSIONS, getDocVersion } from '@/lib/source';
 import { SITE } from '@/lib/site';
+import { LATEST_DOC_REDIRECTS } from '@/lib/doc-redirects';
 import { i18n } from '@/lib/i18n';
 import { baseOptionsFor } from '@/app/layout.config';
 import { Version } from '@/components/docs/Version';
+import { ModuleRequirements } from '@/components/docs/ModuleRequirements';
+import { ModuleCatalog } from '@/components/docs/ModuleCatalog';
+import { Card } from 'fumadocs-ui/components/card';
 import { VersionSwitcher } from '@/components/docs/VersionSwitcher';
+import { PageActions } from '@/components/docs/PageActions';
+import { PageFeedback } from '@/components/docs/PageFeedback';
+import { Callout } from 'fumadocs-ui/components/callout';
+import { lastUpdate } from '@/lib/doc-files';
+import { markdownUrl } from '@/lib/doc-urls';
+import '@/styles/docs.css';
 
 interface Params {
   lang: string;
@@ -22,10 +32,8 @@ interface Params {
 // (identical to the original behaviour). For an archived version (baseUrl
 // `/docs/2.0`) hardcoded `/docs/...` links are kept inside that version instead
 // of escaping to the latest docs.
-function makeDocLink(lang: string, baseUrl: string) {
+function localizeHref(lang: string, baseUrl: string, href: string | undefined): string | undefined {
   const knownLocales = new Set(i18n.languages);
-  return function DocLink(props: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
-    const { href, ...rest } = props;
     let nextHref = href;
     if (typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) {
       // 1. keep in-version: /docs/... -> <baseUrl>/... (no-op when latest).
@@ -41,6 +49,13 @@ function makeDocLink(lang: string, baseUrl: string) {
         }
       }
     }
+    return nextHref;
+}
+
+function makeDocLink(lang: string, baseUrl: string) {
+  return function DocLink(props: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
+    const { href, ...rest } = props;
+    const nextHref = localizeHref(lang, baseUrl, href);
     // Deliberately a plain <a>, not next/link. The site ships as a static
     // export, where the App Router fetches each route's RSC payload from
     // `<route>/index.txt`. On a cross-page link carrying a #fragment the router
@@ -71,7 +86,11 @@ export async function renderDocsPage(versionId: string, props: { params: Promise
   const { source, baseUrl, latest } = getDocVersion(versionId);
   const { lang, slug } = await props.params;
   const page = source.getPage(slug, lang);
-  if (!page) notFound();
+  if (!page) {
+    const target = latest ? LATEST_DOC_REDIRECTS[(slug ?? []).join('/')] : undefined;
+    if (target) return <MovedPage href={`/${lang}${baseUrl}/${target}`} />;
+    notFound();
+  }
 
   const MDX = page.data.body;
 
@@ -87,17 +106,68 @@ export async function renderDocsPage(versionId: string, props: { params: Promise
     : undefined;
 
   return (
-    <DocsPage toc={page.data.toc} full={page.data.full} editOnGithub={editOnGithub}>
+    <DocsPage
+      toc={page.data.toc}
+      full={page.data.full}
+      editOnGithub={editOnGithub}
+      lastUpdate={lastUpdate(versionId, page.path)}
+    >
       <DocsTitle>{page.data.title}</DocsTitle>
       {page.data.description ? <DocsDescription>{page.data.description}</DocsDescription> : null}
+      {latest ? (
+        <PageActions lang={lang} markdownUrl={markdownUrl(lang, page.slugs)} />
+      ) : (
+        <OldVersionBanner lang={lang} versionLabel={getDocVersion(versionId).label} slugs={page.slugs} />
+      )}
       <DocsBody>
         <MDX
           components={{
             ...defaultMdxComponents,
             a: makeDocLink(lang, baseUrl),
             Version: (p: { module: string }) => <Version {...p} lang={lang} />,
+            ModuleRequirements: (p: { module: string }) => <ModuleRequirements {...p} lang={lang} />,
+            ModuleCatalog: () => <ModuleCatalog lang={lang} />,
+            Card: (p: React.ComponentProps<typeof Card>) => <Card {...p} href={localizeHref(lang, baseUrl, p.href)} />,
           }}
         />
+        <PageFeedback lang={lang} title={page.data.title} repo={SITE.websiteGithub} />
+      </DocsBody>
+    </DocsPage>
+  );
+}
+
+// Archived versions stay readable; the banner points to the same page in the latest docs when it
+// still exists there, to the latest home otherwise.
+function OldVersionBanner({ lang, versionLabel, slugs }: { lang: string; versionLabel: string; slugs: string[] }) {
+  const latest = getDocVersion('latest');
+  const same = latest.source.getPage(slugs, lang);
+  const href = same ? same.url : `/${lang}${latest.baseUrl}`;
+  const fr = lang === 'fr';
+  return (
+    <Callout type="warn">
+      {fr ? `Documentation de Nucleus ${versionLabel}, une ancienne version. ` : `These are the docs for Nucleus ${versionLabel}, an older version. `}
+      <a href={href}>
+        {same
+          ? fr ? 'Voir cette page pour la dernière version' : 'See this page for the latest version'
+          : fr ? 'Voir la documentation de la dernière version' : 'See the docs for the latest version'}
+      </a>
+      .
+    </Callout>
+  );
+}
+
+// Static export has no server redirects: React hoists the meta refresh into
+// <head>, so browsers and crawlers follow it without JavaScript.
+function MovedPage({ href }: { href: string }) {
+  return (
+    <DocsPage>
+      <meta httpEquiv="refresh" content={`0; url=${href}`} />
+      <link rel="canonical" href={href} />
+      <DocsTitle>This page has moved</DocsTitle>
+      <DocsBody>
+        <p>
+          <a href={href}>{href}</a>
+        </p>
       </DocsBody>
     </DocsPage>
   );
@@ -139,14 +209,24 @@ async function DocsLayoutForVersion({
 }
 
 export function docsStaticParams(versionId: string) {
-  return getDocVersion(versionId).source.generateParams();
+  const { source, latest } = getDocVersion(versionId);
+  const params = source.generateParams();
+  if (!latest) return params;
+  // Prerender the moved slugs too, so old links land on a redirect page.
+  const moved = i18n.languages.flatMap((lang) =>
+    Object.keys(LATEST_DOC_REDIRECTS).map((old) => ({ lang, slug: old.split('/') })),
+  );
+  return [...params, ...moved];
 }
 
 export async function docsMetadata(versionId: string, props: { params: Promise<Params> }): Promise<Metadata> {
   const { source, latest } = getDocVersion(versionId);
   const { lang, slug } = await props.params;
   const page = source.getPage(slug, lang);
-  if (!page) return {};
+  if (!page) {
+    // Moved latest slugs render a redirect stub: keep it out of the index.
+    return latest && LATEST_DOC_REDIRECTS[(slug ?? []).join('/')] ? { robots: { index: false, follow: true } } : {};
+  }
 
   const url = `${SITE.url}${page.url}`;
   const title = page.data.title;

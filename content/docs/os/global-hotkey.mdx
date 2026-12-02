@@ -1,11 +1,17 @@
 ---
 title: Global hotkeys
-description: Register OS-wide keyboard shortcuts that fire even when your app does not have focus.
+description: Register system-wide keyboard shortcuts that fire while your app is in the background.
 ---
 
 import { Callout } from 'fumadocs-ui/components/callout';
+import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
 
-`global-hotkey` lets you register system-wide keyboard shortcuts from Kotlin on macOS, Windows, and Linux. A global hotkey fires when its key combination is pressed, regardless of which window has focus, which is what media players, screen-capture tools, and accessibility utilities rely on.
+`global-hotkey` registers keyboard shortcuts that fire whichever app has focus, on macOS, Windows
+and Linux.
+
+<ModuleRequirements module="global-hotkey" />
+
+![Finder is in front; Control-Shift-K opens the app's quick-open palette over it, and pressing it again closes it](/assets/docs/os/global-hotkey-palette.gif)
 
 ## Add the dependency
 
@@ -17,145 +23,127 @@ dependencies {
 
 ## Register a hotkey
 
-Initialize the manager once, register a combination, and keep the returned handle to unregister it later:
-
-```kotlin
-import dev.nucleusframework.globalhotkey.GlobalHotKeyManager
-import dev.nucleusframework.globalhotkey.HotKeyModifier
-import java.awt.event.KeyEvent
-
-GlobalHotKeyManager.initialize()
-
-val handle = GlobalHotKeyManager.register(
-    keyCode = KeyEvent.VK_F12,
-    modifiers = HotKeyModifier.CONTROL + HotKeyModifier.SHIFT,
-) { keyCode, modifiers ->
-    println("Hotkey pressed")
-}
-
-// later
-GlobalHotKeyManager.unregister(handle)
-GlobalHotKeyManager.shutdown()
-```
-
-`register` returns a `Long` handle, or `-1` if the binding could not be registered. The listener receives the `keyCode` and `modifiers` bitmask that triggered it.
-
-To scope a hotkey to a Composable's lifetime, register in `DisposableEffect` and unregister in `onDispose`:
-
 ```kotlin
 DisposableEffect(Unit) {
     GlobalHotKeyManager.initialize()
     val handle = GlobalHotKeyManager.register(
         keyCode = KeyEvent.VK_K,
-        modifiers = 0 + HotKeyModifier.META,
+        modifiers = HotKeyModifier.CONTROL + HotKeyModifier.SHIFT,
     ) { _, _ ->
         showQuickSwitcher()
     }
-
-    onDispose {
-        GlobalHotKeyManager.unregister(handle)
-    }
+    onDispose { GlobalHotKeyManager.unregister(handle) }
 }
 ```
 
-## How it works
+- `register` returns a handle, or `-1` when the system refuses the binding. `lastError` says why.
+- `keyCode` takes the `java.awt.event.KeyEvent` constants. The module does not start AWT.
+- The listener runs on the UI thread, so it can update Compose state directly. A press still
+  queued when you call `unregister` is dropped.
+- `GlobalHotKeyManager.register(MediaKey.PLAY_PAUSE) { … }` binds a media key on Windows and
+  Linux. On macOS it returns `-1`; use [media controls](/docs/os/media-control) there.
 
-`GlobalHotKeyManager` is a thread-safe singleton. `initialize()` loads the native bridge for the current platform and starts its message loop: `RegisterHotKey` on Windows, Carbon `RegisterEventHotKey` on macOS, and `XGrabKey` (X11) or the `org.freedesktop.portal.GlobalShortcuts` D-Bus portal (Wayland) on Linux.
+## Track presses and releases
 
-Each `register(...)` call maps the portable `modifiers` bitmask to the native modifier flags and returns a handle you pass back to `unregister`. When a registration fails, `register` returns `-1` and sets `lastError` to a description of the failure.
-
-Listeners are invoked from the native message loop, not the UI thread. Marshal back to your UI or audio thread yourself before touching shared state.
-
-### Linux portal registrations
-
-On Wayland, the portal persists grants by `(app_id, shortcut_id)`. From 2.3 the Linux path
-derives a **stable** `shortcut_id` from modifiers + keyCode (`nucleus_m{mods}_k{keyCode}`) so
-the same chord keeps the same id across launches and registration order — without that, each
-start re-prompted the user.
-
-`register(...)` calls are also **debounced** into a single `BindShortcuts` dialog. After a
-loop of registrations, either wait for the flush or call `commitRegistrations()` to force it:
+The two-parameter listener above receives presses only, auto-repeats included. Pass a
+`HotKeyEventListener` to receive every `HotKeyEvent` instead:
 
 ```kotlin
-val a = GlobalHotKeyManager.register(KeyEvent.VK_K, 0 + HotKeyModifier.CONTROL) { _, _ -> /* … */ }
-val b = GlobalHotKeyManager.register(KeyEvent.VK_L, 0 + HotKeyModifier.CONTROL) { _, _ -> /* … */ }
-GlobalHotKeyManager.commitRegistrations() // one portal dialog for both
-
-// Debug: portal id for a handle (Linux only; null elsewhere)
-val id: String? = GlobalHotKeyManager.portalShortcutId(a)
+val handle = GlobalHotKeyManager.register(
+    keyCode = KeyEvent.VK_SPACE,
+    modifiers = HotKeyModifier.CONTROL + HotKeyModifier.ALT,
+    description = "Peek",
+    listener = HotKeyEventListener { event ->
+        when (event.state) {
+            HotKeyState.PRESSED -> if (!event.isRepeat) showPeek()
+            HotKeyState.RELEASED -> hidePeek()
+        }
+    },
+)
 ```
+
+- Only Linux reports `RELEASED`, on X11 and Wayland. macOS and Windows deliver presses only.
+- Holding the chord on Linux repeats the press. `isRepeat` is `true` for those repeats, and always
+  `false` on macOS and Windows.
+- `timestamp` is in the platform's millisecond clock, or `0` when the platform gives none. Compare
+  it only with other events of the same hotkey.
+- `register(MediaKey, listener)` accepts a `HotKeyEventListener` too.
+
+## Bring a window to the front
+
+Call `requestFocus()` or `toFront()` on the window from the listener. On Wayland, the compositor
+lets a window take focus only with the activation token it issued for the hotkey press, and the
+window uses that token on its own:
+
+```kotlin
+val window = LocalNucleusWindow.current
+DisposableEffect(window) {
+    val handle = GlobalHotKeyManager.register(
+        keyCode = KeyEvent.VK_SPACE,
+        modifiers = HotKeyModifier.CONTROL + HotKeyModifier.ALT,
+        description = "Show the app",
+        listener = HotKeyEventListener { event ->
+            if (event.state == HotKeyState.PRESSED && !event.isRepeat) {
+                window.show()
+                window.requestFocus()
+            }
+        },
+    )
+    onDispose { GlobalHotKeyManager.unregister(handle) }
+}
+```
+
+- Request focus from the listener. The token is single-use and expires after a few seconds.
+- The portal sends a token from xdg-desktop-portal 1.21 on. With an older portal, the compositor
+  can refuse the focus request and flag the window instead.
+- `event.activationToken` exposes the token for an app that hands it on itself, for example to
+  another process. It is `null` on X11, macOS and Windows, which need none.
+
+## Linux portal registrations
+
+On Wayland, the desktop portal asks the user to approve your shortcuts, once per chord. Nucleus
+batches `register` calls into one dialog, and `description` labels each shortcut in it. Call
+`commitRegistrations()` to show the dialog now and learn whether the portal accepted the set.
+
+The portal needs a reverse-DNS `.desktop` file, and the app must start from it. Compositors
+without the portal do not deliver global shortcuts.
+
+<Callout type="warn" title="macOS permissions">
+macOS can ask the user to allow your app under System Settings > Privacy & Security > Input
+Monitoring, and sometimes Accessibility. Callbacks stay silent until the user accepts. Open that
+pane with `x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent`.
+</Callout>
+
+<Accordions>
+<Accordion title="Under the hood">
+
+- Backends: `RegisterHotKey` on Windows, Carbon `RegisterEventHotKey` on macOS, `XGrabKey` on
+  X11, `org.freedesktop.portal.GlobalShortcuts` on Wayland.
+- The portal remembers each grant per `(app_id, shortcut_id)`. Nucleus derives the id from the
+  chord (`nucleus_m{mods}_k{keyCode}`), so it stays stable across launches.
+  `portalShortcutId(handle)` returns it, or `null` off Linux.
+- Releases come from the portal's `Deactivated` signal on Wayland and from the grabbed key's
+  `KeyRelease` on X11. GNOME re-emits `Activated` for each auto-repeat, each with a fresh token.
+- Hotkeys and Linux notification clicks hand their `xdg-activation` token to a shared mailbox in
+  `core-runtime` (`ActivationToken`). A window's focus request takes the latest one.
+
+</Accordion>
+</Accordions>
 
 ## API reference
 
-### Register a key combination
-
-```kotlin
-fun register(
-    keyCode: Int,
-    modifiers: Int = 0,
-    description: String? = null,
-    listener: HotKeyListener,
-): Long
-```
-
-`keyCode` is an AWT virtual key code such as `KeyEvent.VK_F12`. `modifiers` is a bitmask built from `HotKeyModifier` values; use `0` for no modifiers. `description` is a user-readable label shown in the system shortcut dialog on Linux/Wayland and ignored elsewhere. Returns the registration handle, or `-1` on failure.
-
-### Combine modifiers
-
-`HotKeyModifier` has four values: `ALT`, `CONTROL`, `SHIFT`, and `META`. On macOS, `ALT` is Option and `META` is Command; on Windows and Linux, `META` is the Win/Super key. Combine them with `+`, which produces the `Int` bitmask that `register` expects:
-
-```kotlin
-val modifiers = HotKeyModifier.CONTROL + HotKeyModifier.SHIFT
-```
-
-### Handle the callback
-
-`HotKeyListener` is a functional interface with a single method:
-
-```kotlin
-fun onHotKey(keyCode: Int, modifiers: Int)
-```
-
-Because it is a `fun interface`, you can pass a two-parameter lambda wherever a `HotKeyListener` is expected.
-
-### Register a media key
-
-```kotlin
-GlobalHotKeyManager.register(MediaKey.PLAY_PAUSE) { _, _ -> player.togglePlayPause() }
-GlobalHotKeyManager.register(MediaKey.NEXT_TRACK) { _, _ -> player.skipNext() }
-```
-
-`MediaKey` has four values: `PLAY_PAUSE`, `STOP`, `NEXT_TRACK`, and `PREV_TRACK`.
-
-<Callout type="warn">
-Media keys are not supported on macOS. On macOS this overload returns `-1` and sets `lastError` to `"Media keys are not supported on macOS"`.
-</Callout>
-
-### Check availability
-
-```kotlin
-if (!GlobalHotKeyManager.isAvailable) {
-    // The native bridge is not loaded on this platform.
-}
-```
-
-`isAvailable` reports whether the native library is loaded and functional on the current platform.
-
-### Unregister and shut down
-
-`unregister(handle: Long): Boolean` releases a single binding and returns whether it succeeded. `shutdown()` unregisters every hotkey and stops the native message loop; call it on app exit.
-
-## Notes
-
-<Callout type="warn" title="macOS permissions">
-On macOS the user may be prompted to grant your app **Input Monitoring** (and sometimes **Accessibility**) under System Settings → Privacy & Security. Until they accept, callbacks never fire. Link to `x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent` from your prompt.
-</Callout>
-
-- Linux Wayland compositors generally disallow global key grabs from arbitrary apps. The library uses the `org.freedesktop.portal.GlobalShortcuts` portal where available, which requires a reverse-DNS `.desktop` file and the app launched from it; on other compositors the binding may not fire.
-- Read `GlobalHotKeyManager.lastError` after a failed call to find out why a registration was rejected.
+| Symbol | Notes |
+| --- | --- |
+| `initialize()` | Loads the native library and starts the event source |
+| `register(keyCode, modifiers = 0, description = null, listener): Long` | Also `register(MediaKey, listener)`: `PLAY_PAUSE`, `STOP`, `NEXT_TRACK`, `PREV_TRACK`. `listener` is a `HotKeyListener` (presses) or a `HotKeyEventListener` (every event) |
+| `HotKeyEvent` | `keyCode`, `modifiers`, `state` (`HotKeyState.PRESSED` / `RELEASED`), `isRepeat`, `timestamp`, `activationToken: String?` |
+| `HotKeyModifier.ALT` / `CONTROL` / `SHIFT` / `META` | Combine with `+`; `0 + META` for one. On macOS `ALT` is Option and `META` is Command, elsewhere `META` is Windows or Super |
+| `commitRegistrations()` | Shows the Wayland portal dialog now |
+| `isAvailable` / `lastError` | Native library loaded; last failure message, `null` after a success |
+| `unregister(handle): Boolean` / `shutdown()` | Release one binding / all of them. Call `shutdown()` on exit |
 
 ## What's next
 
-- [Media control](/docs/os/media-control) — expose playback state and respond to system media events.
-- [System info](/docs/os/system-info) — query OS, CPU, memory, and battery details from Kotlin.
-- [OS integration overview](/docs/os) — the full set of platform integration modules.
+- [Media controls](/docs/os/media-control): publish playback state and receive media commands.
+- [Tray menu DSL](/docs/os/tray/menu): show shortcut hints in the tray menu.
+- [Threading](/docs/concepts/threading): the threads Nucleus runs your code on.

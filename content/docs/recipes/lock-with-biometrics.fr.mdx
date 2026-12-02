@@ -1,0 +1,95 @@
+---
+title: Verrouiller un écran par biométrie
+description: Masquez un écran jusqu'à ce que le propriétaire de l'appareil confirme avec Touch ID, Face ID, Windows Hello, BiometricPrompt sous Android ou polkit, depuis du code Kotlin partagé.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Un écran de coffre reste verrouillé jusqu'à ce que le propriétaire de l'appareil confirme avec la
+fenêtre du système. Le code vit dans `commonMain` et tourne tel quel sur macOS, Windows, Linux,
+Android et iOS.
+
+<Callout type="warn">
+C'est une barrière, pas une clé : la réussite ne libère rien de cryptographique. Gardez les secrets
+dans le Keychain avec contrôle d'accès ou dans l'Android Keystore, et servez-vous de cette
+vérification pour décider de ce qu'affiche l'interface.
+</Callout>
+
+## Ajouter le module
+
+```kotlin title="build.gradle.kts"
+// commonMain in a KMP project, dependencies { } in a JVM desktop app
+implementation("dev.nucleusframework:nucleus.authentication:<version>")
+```
+
+## Verrouiller et déverrouiller
+
+```kotlin
+import dev.nucleusframework.authentication.Authenticator
+
+@Composable
+fun VaultScreen() {
+    var unlocked by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<AuthenticationError?>(null) }
+    val scope = rememberCoroutineScope()
+    val available = remember { Authenticator.availability(AuthenticationPolicy.DeviceOwner).isAvailable }
+
+    if (unlocked) {
+        VaultContent(onLock = { unlocked = false })
+        return
+    }
+
+    error?.let { Text("Échec du déverrouillage : $it") }
+    Button(enabled = available, onClick = {
+        scope.launch {
+            try {
+                Authenticator.authenticate(
+                    AuthenticationPrompt(
+                        reason = "déverrouiller votre coffre",
+                        linuxActionId = "com.example.app.unlock", // required on Linux
+                    ),
+                )
+                unlocked = true
+            } catch (e: AuthenticationException) {
+                if (e.error != AuthenticationError.UserCanceled) error = e.error
+            }
+        }
+    }) { Text("Déverrouiller") }
+}
+```
+
+`DeviceOwner`, la politique par défaut, accepte une biométrie ou ce qui déverrouille l'appareil à la
+place : le code, le mot de passe de session macOS, le PIN Windows Hello ou le mot de passe que demande
+polkit. `AuthenticationPolicy.Biometrics` refuse ces alternatives, mais Windows et Linux ne peuvent
+pas l'imposer et échouent avec `UnsupportedPolicy`.
+
+Dans une fenêtre Nucleus, `LocalNucleusWindow.current.authenticate(prompt)` rattache la demande à
+cette fenêtre.
+
+## Configurer chaque plateforme
+
+- **Linux** : déclarez l'action polkit. Le plugin installe le fichier `.policy` avec les paquets
+  Deb, RPM et Pacman.
+
+  ```kotlin title="build.gradle.kts"
+  nucleus.application {
+      nativeDistributions {
+          linux {
+              polkitActions {
+                  action("com.example.app.unlock") {
+                      message = "Authentication is required to unlock Example"
+                  }
+              }
+          }
+      }
+  }
+  ```
+
+- **iOS** : ajoutez `NSFaceIDUsageDescription` à `Info.plist` pour utiliser Face ID.
+- **Android** : rien à déclarer ; la demande nécessite l'API 28.
+- **macOS et Windows** : rien à déclarer. L'app ne peut pas fermer la fenêtre de Windows Hello.
+
+## Et ensuite
+
+- [Authentification](/docs/os/authentication) : politiques, fenêtres parentes et toutes les erreurs.
+- [Packaging Linux](/docs/packaging/linux) : les formats qui livrent la politique polkit.

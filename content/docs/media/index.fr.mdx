@@ -1,0 +1,121 @@
+---
+title: Lecteur média
+description: Lisez de la vidéo et de l'audio avec une seule API Compose sur Windows, macOS, Linux, Android, iOS et le web, avec HLS, DASH, la lecture hors ligne et les contrôles média du système.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
+
+Les modules média lisent la vidéo et l'audio dans Compose avec les décodeurs de la plateforme :
+Media Foundation sous Windows, AVFoundation sous macOS et iOS, GStreamer sous Linux, Media3
+ExoPlayer sous Android et le `<video>` du navigateur sur le web. Vous écrivez contre un seul objet d'état ; chaque
+plateforme se comporte de la même façon, à la milliseconde et à l'image près.
+
+<ModuleRequirements module="media-player" />
+
+<Callout type="info" title="Linux demande GStreamer">
+Sous Linux, le lecteur utilise le GStreamer du système, 1.20 ou plus, avec ses plugins base, good,
+bad et libav (`gstreamer1.0-plugins-*`, `gstreamer1.0-libav` sous Debian et Ubuntu). Il n'est pas
+embarqué : sans lui, ouvrir un média signale une erreur.
+</Callout>
+
+## Choisir les modules
+
+| Module | Artefact | Ce qu'il contient |
+| ------ | -------- | ----------------- |
+| `media-player` | `nucleus.media-player` | `VideoPlayerState`, `VideoPlayerSurface`, plein écran, sous-titres, picture-in-picture, miniatures |
+| `audio-player` | `nucleus.audio-player` | `AudioPlayer`, le même moteur sans image |
+| `media-engine` | `nucleus.media-engine` | `MediaPlaybackState`, tout le contrat de lecture sans interface, et `MediaDownloads` ; les deux lecteurs en dépendent |
+| `media-hls` | `nucleus.media-hls` | Les flux HLS (`.m3u8`) |
+| `media-dash` | `nucleus.media-dash` | Les flux MPEG-DASH (`.mpd`) |
+| `media-smoothstreaming` | `nucleus.media-smoothstreaming` | Microsoft Smooth Streaming (`.ism/Manifest`) |
+| `media-session` | `nucleus.media-session` | Les contrôles média du système : écran verrouillé, notification, À l'écoute, SMTC |
+
+Les formats de streaming sont des modules à part, comme dans Media3 : une app qui ne lit pas de
+HLS n'en embarque rien. Ajoutez le module d'un format et les lecteurs l'ouvrent ; rien d'autre à
+configurer.
+
+## Ajouter la dépendance
+
+```kotlin title="build.gradle.kts"
+kotlin {
+    sourceSets {
+        commonMain.dependencies {
+            implementation("dev.nucleusframework:nucleus.media-player:<version>")
+            // Optionnel : les formats que vous diffusez et les contrôles système
+            implementation("dev.nucleusframework:nucleus.media-hls:<version>")
+            implementation("dev.nucleusframework:nucleus.media-session:<version>")
+        }
+    }
+}
+```
+
+Les modules sont Kotlin Multiplatform : les mêmes artefacts couvrent le desktop JVM, Android, iOS
+et le web (Wasm et JS).
+
+## Lire une vidéo
+
+```kotlin
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import dev.nucleusframework.mediaplayer.VideoPlayerSurface
+import dev.nucleusframework.mediaplayer.rememberVideoPlayerState
+
+@Composable
+fun Player() {
+    val player = rememberVideoPlayerState()
+    LaunchedEffect(Unit) {
+        player.openUri("https://example.com/movie.mp4")
+    }
+    VideoPlayerSurface(player, Modifier.fillMaxSize())
+}
+```
+
+`rememberVideoPlayerState` libère le lecteur quand il quitte la composition. L'état est un état
+Compose ordinaire : `isPlaying`, `currentTime`, `duration`, `sliderPos`, `isLoading` et `error`
+recomposent vos contrôles quand ils changent.
+
+## Un seul comportement sur toutes les plateformes
+
+Chaque comportement est une règle écrite, vérifiée contre chaque vrai moteur par les mêmes
+scénarios de conformité : des fixtures dont chaque image porte son numéro, relu à l'écran, des
+traces d'état exactes et des budgets de latence. Quelques exemples de ce que cela fixe :
+
+- Un seek affiche **l'image dont l'intervalle contient la cible**, pas l'image clé suivante, et la
+  position vaut exactement la cible dès l'appel.
+- En pause, la position est le début de l'image affichée.
+- `onPlaybackEnded` est appelé une fois par fin ; avec `loop`, c'est `onRestart` qui l'est.
+- Une source absente, une erreur HTTP, une connexion refusée et un fichier non décodable donnent
+  la même sous-classe de `VideoPlayerError` partout.
+
+Quand un moteur ne peut pas suivre une règle, le scénario le signale et la page le liste : voir
+[Support par plateforme](/docs/media/platform-support).
+
+<Accordions>
+<Accordion title="Sous le capot">
+
+- `MediaPlaybackState` (`media-engine`) porte tous les comportements. Une plateforme n'implémente
+  qu'une interface de moteur interne : une session qui ouvre une URI, lit, met en pause, se
+  positionne et rend compte.
+- Chaque appel public est sûr depuis n'importe quel thread. Il met à jour ce que vous lisez tout de
+  suite et enregistre l'intention ; un contexte sérialisé y amène le moteur. Une rafale d'appels
+  coûte quelques appels au moteur et la dernière intention gagne.
+- Sur desktop, les images arrivent à Compose sans copie CPU : Media Foundation rend dans une
+  texture Direct3D 11 partagée et AVFoundation dans une IOSurface, toutes deux dessinées par une
+  [`TextureView`](/docs/native-content/texture-view). Sur le web, chaque image d'un `<video>`
+  qui n'entre jamais dans la page est copiée dans une texture WebGL (Compose 1.13).
+- Aucun AWT : le lecteur plein écran est une fenêtre Nucleus en vrai plein écran.
+
+</Accordion>
+</Accordions>
+
+## Et ensuite
+
+- [Vidéo](/docs/media/video) : la surface, le plein écran, les sous-titres, le picture-in-picture et les miniatures.
+- [Audio](/docs/media/audio) : `AudioPlayer` pour la musique et les podcasts.
+- [Streaming](/docs/media/streaming) : HLS, DASH, le direct, les pistes et les en-têtes de requête.
+- [Contrôle de lecture](/docs/media/playback) : playlists, modes de seek, vitesse, loudness et égaliseur.
+- [Hors ligne](/docs/media/offline) : télécharger un média et le lire sans réseau.
+- [Session système](/docs/media/system-session) : écran verrouillé, notification et touches média.

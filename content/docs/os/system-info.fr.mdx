@@ -1,14 +1,13 @@
 ---
 title: Infos système
-description: Lisez les détails de la machine — OS, CPU, mémoire, disques, GPUs, batteries, réseau, processus et utilisateurs — via l'objet SystemInfo.
+description: Lisez les détails de la machine, comme l'OS, le CPU, la mémoire, les disques, les GPU, les batteries, le réseau, les processus et les utilisateurs, via l'objet SystemInfo.
 ---
 
-import { Callout } from 'fumadocs-ui/components/callout';
+`SystemInfo` lit les détails de la machine sous macOS, Windows et Linux : système
+d'exploitation, CPU, mémoire, disques, GPU, batteries, interfaces réseau, processus et
+utilisateurs.
 
-`SystemInfo` vous permet de lire les détails de la machine depuis Kotlin : système d'exploitation,
-CPU, mémoire, disques, GPUs, batteries, interfaces réseau, processus et utilisateurs. Chaque
-lecture est un instantané pris au moment de l'appel, servi par une bibliothèque native propre à
-chaque plateforme sur macOS, Windows et Linux.
+<ModuleRequirements module="system-info" />
 
 ## Ajouter la dépendance
 
@@ -20,124 +19,175 @@ dependencies {
 
 ## Lire la machine
 
-`SystemInfo` est un `object`. Appelez ses méthodes directement et vérifiez les `null` : une
-valeur qui ne peut pas être récupérée sur une machine donnée renvoie `null` plutôt qu'une
-valeur devinée.
-
 ```kotlin
 import dev.nucleusframework.systeminfo.SystemInfo
 
-fun main() {
-    val os = SystemInfo.osInfo() ?: return
-    println("OS : ${os.longOsVersion} (${os.cpuArch})")
+val os = SystemInfo.osInfo() ?: return
+println("OS: ${os.longOsVersion} (${os.cpuArch})")
 
-    val mem = SystemInfo.memoryInfo()
-    println("Mémoire : ${mem?.usedMemory?.div(1024 * 1024)} Mo / ${mem?.totalMemory?.div(1024 * 1024)} Mo")
+SystemInfo.memoryInfo()?.let { mem ->
+    println("Memory: ${mem.usedMemory / 1_048_576} MB of ${mem.totalMemory / 1_048_576} MB")
+}
 
-    SystemInfo.gpus().forEach { gpu ->
-        println("GPU : ${gpu.name} — ${gpu.dedicatedVideoMemory / 1024 / 1024} Mo")
-    }
-
-    val battery = SystemInfo.batteryInfo()
-    println("Batterie : ${battery?.let { "${(it.stateOfCharge * 100).toInt()}% (${it.state})" } ?: "aucune"}")
+SystemInfo.batteryInfo()?.let { battery ->
+    println("Battery: ${(battery.stateOfCharge * 100).toInt()}% (${battery.state})")
 }
 ```
 
-Appelez d'abord `SystemInfo.isAvailable()` quand vous avez besoin de savoir si la bibliothèque
-native a bien été chargée sur la plateforme courante.
+- Chaque appel lit les valeurs courantes et rend la main ; rien n'interroge ni ne met en cache en
+  arrière-plan, sauf `connectivityFlow()`, `disksFlow()` et `renderTier()`. Pour rafraîchir un affichage, rappelez la méthode à votre rythme, hors du thread
+  UI pour les plus coûteuses.
+- Une valeur que la machine ne peut pas fournir revient en `null` (valeurs simples) ou en liste
+  vide. Aucun appel ne lève d'exception.
+- La couverture varie selon l'OS. Windows expose peu de capteurs de température via
+  `components()`, et `motherboard()` renvoie le plus de champs sous Linux.
+- `processes()` parcourt toute la table des processus. Appelez `process(pid)` pour une seule
+  entrée : il ne lit que ce processus.
 
-## Fonctionnement
+## Suivre la connectivité
 
-Chaque méthode délègue à une bibliothèque native, une par système d'exploitation, chargée via
-JNI. La bibliothèque lit les APIs de la plateforme sous-jacente et renvoie de simples data
-classes Kotlin.
+`connectivityFlow()` émet l'état courant, puis chaque changement. Tous les collecteurs partagent
+un seul moniteur natif : le premier collecteur le démarre et le dernier l'arrête.
 
-L'API fonctionne par instantané : chaque appel lit les valeurs courantes et retourne
-immédiatement. Il n'y a ni polling ni abonnement. Pour afficher les lectures avec un
-rafraîchissement régulier, rappelez la méthode et mettez le résultat en cache vous-même.
+```kotlin
+SystemInfo.connectivityFlow().collect { info ->
+    offlineBanner = !info.isConnected
+    syncOnCellular = info.meteredStatus != MeteredStatus.METERED
+    behindPortal = info.level == ConnectivityLevel.CAPTIVE_PORTAL
+}
+```
 
-Un `null` ou une liste vide signifie que la valeur était indisponible, pas qu'une erreur a été
-levée. Les méthodes qui renvoient une liste, comme `disks()` et `gpus()`, renvoient une liste
-vide quand rien n'a pu être lu ; les méthodes à valeur unique, comme `cpuInfo()`, renvoient
-`null`.
+`level` indique jusqu'où porte le réseau :
+
+| Niveau | Signification |
+| --- | --- |
+| `FULL` | Accès à Internet |
+| `CAPTIVE_PORTAL` | Un réseau routé qui redirige vers une page de connexion (Windows uniquement) |
+| `LIMITED` | Un réseau routé sans accès à Internet confirmé |
+| `LOCAL` | Le sous-réseau local uniquement |
+| `NONE` | Aucun réseau |
+| `UNKNOWN` | La plateforme ne sait pas le dire |
+
+`isConnected` signifie un réseau routé, à partir de `LIMITED`. Les états identiques sont ignorés,
+et une requête qui échoue en cours de route garde le dernier état au lieu de signaler une
+déconnexion.
+
+| OS | Source | Limites |
+| --- | --- | --- |
+| Windows | Événements du Network List Manager, coût via `INetworkCostManager` | Aucune |
+| macOS | `NWPathMonitor` ; facturé à l'usage signifie un chemin coûteux (cellulaire, partage de connexion) ou le mode données réduites | Seulement `FULL`, `NONE` et `UNKNOWN` : ni portail captif ni accès limité |
+| Linux | Le `NetworkMonitor` de xdg-desktop-portal, sinon NetworkManager sur le bus système | Aucun des deux : un seul état `UNKNOWN` |
+
+## Suivre les disques
+
+`disksFlow()` émet les volumes courants, puis la nouvelle liste à chaque montage, démontage ou
+remontage d'un volume. L'OS signale le changement, rien n'est interrogé en boucle. Tous les
+collecteurs partagent un seul moniteur natif, comme pour `connectivityFlow()`. Les rafales de
+changements sont regroupées, et un simple changement d'espace libre n'est pas émis.
+
+```kotlin
+SystemInfo.disksFlow().collect { disks ->
+    externalDrives = disks.filter { it.connection == DiskConnection.EXTERNAL }
+}
+```
+
+`connection` indique comment le stockage est raccordé. Préférez-le à `isRemovable`, qui vaut aussi
+`true` pour les lecteurs de cartes et les lecteurs optiques :
+
+| Connexion | Signification |
+| --- | --- |
+| `INTERNAL` | Intégré à la machine : SATA, NVMe, eMMC |
+| `EXTERNAL` | Un port ou un emplacement enfichable à chaud : USB, Thunderbolt / USB4, FireWire, cartes SD |
+| `NETWORK` | Un système de fichiers réseau : NFS, SMB / CIFS, SSHFS, WebDAV |
+| `VIRTUAL` | Adossé à un fichier ou à la mémoire : images disque, périphériques loop, VHD, disques RAM |
+| `UNKNOWN` | La plateforme ne sait pas le dire |
+
+`volumeId` retrouve un volume après un changement de lettre de lecteur ou de point de montage. Il
+contient l'UUID ou le numéro de série du système de fichiers pour un volume local, la source du
+montage pour un volume réseau, et `null` quand le volume n'en a pas. Il est stable sur une même
+machine ; le même disque peut renvoyer un autre identifiant sur un autre OS.
+
+| OS | Source |
+| --- | --- |
+| Linux | `/proc/self/mountinfo` |
+| Windows | `WM_DEVICECHANGE` et l'interface de périphérique des volumes |
+| macOS | DiskArbitration |
+
+### Refuser une éjection
+
+`onEjectRequest { … }` consulte votre handler avant l'éjection d'un volume, pour que vous puissiez
+fermer les fichiers que vous y gardez ouverts. Renvoyez `true` pour laisser l'éjection se faire,
+`false` pour la refuser : l'OS indique alors à l'utilisateur que le volume est utilisé.
+
+```kotlin
+val registration = SystemInfo.onEjectRequest { disk ->
+    if (library.isOpenOn(disk.mountPoint)) library.close()
+    true
+}
+
+// Plus tard, pour retirer le handler
+registration.close()
+```
+
+- Le handler s'exécute sur un thread d'arrière-plan et doit répondre en moins de 3 secondes. Un
+  handler plus lent, ou qui lève une exception, laisse l'éjection se faire.
+- Avec plusieurs handlers, le moindre refus l'emporte.
+- Windows demande pour une éjection depuis l'Explorateur ou « Retirer le périphérique en toute
+  sécurité » d'un disque amovible ou externe. macOS demande pour un démontage ou une éjection via
+  le Finder, `diskutil` ou DiskArbitration.
+- Les démontages forcés, un disque débranché sans éjection et un `umount` direct ne sont jamais
+  soumis au handler. Sous Windows, cela inclut le détachement d'une image disque (ISO, VHD).
+- Linux n'a pas ce mécanisme : le handler n'est jamais appelé. Collectez `disksFlow()` pour réagir
+  après coup.
+
+## Détecter un GPU faible
+
+`renderTier()` sonde le périphérique de rendu par défaut une seule fois et met la réponse en
+cache. Servez-vous-en pour couper les scènes 3D ou les effets lourds qu'un GPU ancien ou purement
+logiciel ne peut pas faire tourner :
+
+```kotlin
+val lowEnd = SystemInfo.renderTier() in setOf(RenderTier.SOFTWARE, RenderTier.LEGACY)
+```
+
+| Niveau | Windows | Linux | macOS |
+| --- | --- | --- | --- |
+| `SOFTWARE` | WARP / Microsoft Basic Render Driver | `GL_RENDERER` vaut llvmpipe, softpipe, swrast ou SWR | Aucun périphérique Metal |
+| `LEGACY` | Niveau de fonctionnalité Direct3D inférieur à 11_0 | Pas de contexte GL ES 3 | Jamais |
+| `CAPABLE` | Niveau 11_0 ou plus | Un contexte GL ES 3 matériel | Un périphérique Metal |
+| `UNKNOWN` | La sonde a échoué | La sonde a échoué | La sonde a échoué |
+
+`LEGACY` correspond en général à du matériel de 2007–2010 : Intel Ironlake / GMA, GeForce 8–200,
+Radeon HD 2000–4000. `gpus()` ne peut pas répondre à cette question : Windows en exclut les
+adaptateurs logiciels.
+
+![Mesures CPU en direct : charge globale, modèle et charge par cœur](/assets/docs/os/system-info-cpu.png)
 
 ## Référence de l'API
 
-### Système d'exploitation
-
-```kotlin
-val os = SystemInfo.osInfo()
-// name, osVersion, longOsVersion, kernelVersion, distributionId,
-// hostName, cpuArch, uptime, bootTime
-```
-
-`osInfo()` renvoie un `OsInfo?`.
-
-### CPU
-
-```kotlin
-val cpu = SystemInfo.cpuInfo()   // CpuGlobalInfo?
-cpu?.cpus?.forEach { core ->
-    println("${core.brand}: ${core.frequency} MHz, usage ${core.cpuUsage}%")
-}
-println("Usage global : ${cpu?.globalCpuUsage}%")
-```
-
-`cpuInfo()` renvoie un `CpuGlobalInfo?` contenant `globalCpuUsage`, `physicalCoreCount` et une
-liste `cpus: List<CpuInfo>` avec une entrée par cœur logique.
-
-### Mémoire et disques
-
-```kotlin
-SystemInfo.memoryInfo()   // MemoryInfo? — compteurs total, free, available, used et swap
-SystemInfo.disks()        // List<DiskInfo> — name, fileSystem, mountPoint, totalSpace, availableSpace
-```
-
-### GPUs, batteries et réseau
-
-```kotlin
-SystemInfo.gpus()             // List<GpuInfo>
-SystemInfo.batteryInfo()      // BatteryInfo? — stateOfCharge, state, cycleCount, health, …
-SystemInfo.networks()         // List<NetworkInterfaceInfo>
-SystemInfo.connectivityInfo() // ConnectivityInfo? — isConnected, meteredStatus
-```
-
-`BatteryInfo.state` est un enum `BatteryState` : `Charging`, `Discharging`, `Full` ou
-`Unknown`. `ConnectivityInfo.meteredStatus` est un enum `MeteredStatus` : `NOT_AVAILABLE`,
-`UNKNOWN`, `UNMETERED` ou `METERED`.
-
-### Processus et utilisateurs
-
-```kotlin
-SystemInfo.processes()    // List<ProcessInfo> — tous les processus en cours
-SystemInfo.process(pid)   // ProcessInfo? — un seul processus par pid: Long
-SystemInfo.users()        // List<UserInfo>
-```
-
-### Autres lectures
-
-```kotlin
-SystemInfo.components()    // List<ComponentInfo> — sondes de température
-SystemInfo.motherboard()   // MotherboardInfo?
-SystemInfo.product()       // ProductInfo?
-SystemInfo.idleTime()      // Long — secondes depuis la dernière activité, ou -1 si indisponible
-```
-
-## Notes
-
-- Certaines lectures dépendent de la plateforme. Les sondes de température via `components()`
-  sont rares sous Windows, et `motherboard()` est plus complète sous Linux.
-- `processes()` parcourt tous les processus et peut coûter cher sur une machine chargée.
-  Utilisez `process(pid)` quand vous n'en voulez qu'un seul.
-
-<Callout type="info">
-`idleTime()` renvoie `-1` quand la bibliothèque de la plateforme n'a pas été chargée, la même
-situation que `isAvailable()` signale par `false`.
-</Callout>
+| Méthode | Renvoie |
+| --- | --- |
+| `isAvailable()` | Si la bibliothèque native s'est chargée sur cet OS |
+| `osInfo()` | `OsInfo?` : `name`, `osVersion`, `longOsVersion`, `kernelVersion`, `distributionId`, `hostName`, `cpuArch`, `uptime`, `bootTime` |
+| `cpuInfo()` | `CpuGlobalInfo?` : `globalCpuUsage`, `physicalCoreCount`, `cpus` (un `CpuInfo` par cœur logique : `name`, `vendorId`, `brand`, `frequency`, `cpuUsage`) |
+| `memoryInfo()` | `MemoryInfo?` : `totalMemory`, `freeMemory`, `availableMemory`, `usedMemory`, `totalSwap`, `freeSwap`, `usedSwap`, en octets |
+| `disks()` | `List<DiskInfo>` : `name`, `fileSystem`, `mountPoint`, `totalSpace`, `availableSpace`, `kind`, `isRemovable`, `isReadOnly`, `volumeId`, `connection` (`DiskConnection`) |
+| `disksFlow()` | `Flow<List<DiskInfo>>` : les volumes courants, puis la nouvelle liste à chaque changement de montage |
+| `onEjectRequest(handler: (DiskInfo) -> Boolean)` | `AutoCloseable` : fermez-le pour retirer le handler |
+| `gpus()` | `List<GpuInfo>` : nom, identifiants fabricant et appareil, mémoire vidéo et, quand le pilote les fournit, `driverVersion`, `temperature`, `gpuUsage`, fréquences, vitesse du ventilateur, consommation |
+| `batteryInfo()` | `BatteryInfo?` : `stateOfCharge` (`0.0..1.0`), `state` (`Charging`, `Discharging`, `Full`, `Unknown`), `isPluggedIn`, capacités, `cycleCount`, `health`, estimations de durée, identité de l'appareil. `null` sans batterie |
+| `networks()` | `List<NetworkInterfaceInfo>` |
+| `connectivityInfo()` | `ConnectivityInfo?` : `isConnected`, `meteredStatus` (`NOT_AVAILABLE`, `UNKNOWN`, `UNMETERED`, `METERED`), `level` (`ConnectivityLevel`) |
+| `connectivityFlow()` | `Flow<ConnectivityInfo>` : l'état courant, puis chaque changement |
+| `renderTier()` | `RenderTier` : `UNKNOWN`, `SOFTWARE`, `LEGACY` ou `CAPABLE`, sondé une fois |
+| `processes()` / `process(pid: Long)` | `List<ProcessInfo>` / `ProcessInfo?` |
+| `users()` | `List<UserInfo>` |
+| `components()` | `List<ComponentInfo>` : capteurs de température |
+| `motherboard()` / `product()` | `MotherboardInfo?` / `ProductInfo?` |
+| `idleTime()` | Secondes depuis la dernière saisie, ou `-1` si la bibliothèque native ne s'est pas chargée |
 
 ## Et ensuite
 
-- [Couleurs système](/docs/os/system-color) — lisez la couleur d'accentuation et l'état de
-  contraste élevé du système.
-- [Mode sombre](/docs/os/dark-mode) — détectez et observez le réglage clair/sombre du système.
-- [Modules](/docs/concepts/modules) — la liste complète des modules Nucleus et de leurs artefacts.
+- [Gestionnaire d'énergie](/docs/lifecycle/energy-manager) : baisser la priorité d'ordonnancement et garder l'écran allumé.
+- [Couleur d'accent système](/docs/os/theme/accent-color) : lire l'accent et l'état de contraste élevé.
+- [Modules](/docs/modules) : chaque module Nucleus et son artefact.

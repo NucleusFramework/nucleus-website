@@ -99,16 +99,30 @@ interface CodeBlockProps {
   lang?: string;
   filename?: string;
   tabs?: CodeTab[];
+  /** Shows a copy button with this label when set. */
+  copyLabel?: string;
+  copiedLabel?: string;
 }
 
-export function CodeBlock({ code, lang = 'kotlin', filename, tabs }: CodeBlockProps) {
+export function CodeBlock({ code, lang = 'kotlin', filename, tabs, copyLabel, copiedLabel }: CodeBlockProps) {
   const [activeTab, setActiveTab] = useState(0);
+  const [copied, setCopied] = useState(false);
 
   const currentCode = tabs ? tabs[activeTab].code : code ?? '';
   const currentLang = tabs ? tabs[activeTab].lang || lang : lang;
   const currentFile = tabs ? tabs[activeTab].filename : filename;
 
   const lines = currentCode.split('\n');
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(currentCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard blocked (insecure context, denied permission): the code stays selectable.
+    }
+  };
 
   return (
     <div className="cb-window">
@@ -119,10 +133,13 @@ export function CodeBlock({ code, lang = 'kotlin', filename, tabs }: CodeBlockPr
           <span className="cb-dot cb-g" />
         </div>
         {tabs ? (
-          <div className="cb-tabs">
+          <div className="cb-tabs" role="tablist">
             {tabs.map((t, i) => (
               <button
                 key={i}
+                type="button"
+                role="tab"
+                aria-selected={i === activeTab}
                 className={`cb-tab ${i === activeTab ? 'active' : ''}`}
                 onClick={() => setActiveTab(i)}
               >
@@ -134,7 +151,13 @@ export function CodeBlock({ code, lang = 'kotlin', filename, tabs }: CodeBlockPr
           <div className="cb-filename">{currentFile || ''}</div>
         )}
         <div className="cb-lang">{currentLang}</div>
+        {copyLabel && (
+          <button type="button" className="cb-copy" onClick={copy}>
+            {copied ? copiedLabel ?? copyLabel : copyLabel}
+          </button>
+        )}
       </div>
+      <span className="sr-only" role="status">{copied ? copiedLabel : ''}</span>
       <pre className="cb-pre">
         <code>
           {lines.map((line, i) => (

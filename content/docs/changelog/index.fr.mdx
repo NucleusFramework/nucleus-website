@@ -1,0 +1,550 @@
+---
+title: Changelog
+description: Notes de version de Nucleus 3.0, avec un lien vers chaque ancienne ligne de versions.
+---
+
+Cette page liste les changements de Nucleus 3.0. Chaque entrée recense les nouveaux modules, les
+fonctionnalités, les corrections de bugs et les changements incompatibles de la version. Les anciennes
+lignes de versions ont leur propre page :
+
+- [2.x](/docs/changelog/v2) : versions 2.0.0 à 2.5.18.
+- [1.x](/docs/changelog/v1) : versions 1.0.0 à 1.11.0.
+
+## v3.0.0
+
+**Sortie : à venir**
+
+Nucleus 3.0 ne garde qu'un backend de fenêtrage, Tao, et supprime les modules de fenêtre AWT,
+JBR et JNI. Elle sort en même temps que Compose Multiplatform 1.13, qu'elle exige. La version
+majeure signale des ruptures d'API : lisez le
+[guide de migration](/docs/migrate/from-2.x) avant de mettre à jour, et suivez sa checklist.
+
+### Changements incompatibles
+
+- **Compose Multiplatform 1.13 est requis** (#671, #934). Le runtime Tao est construit contre des
+  internes de Compose 1.13. Le build échoue quand `org.jetbrains.compose.ui:ui-desktop` se résout
+  vers une version plus ancienne, et avertit quand le plugin `org.jetbrains.compose` est antérieur
+  à 1.13. Voir [Passer à Compose 1.13](/docs/migrate/from-2.x#passer-à-compose-113).
+- **Les modules `decorated-window-*` deviennent `window-*`** (#967). `decorated-window-tao`
+  s'appelle désormais `window-runtime` ; `-core`, `-jewel`, `-material2` et `-material3` gardent
+  leur suffixe. Seules les coordonnées Gradle changent, pas les packages Kotlin. Voir
+  [Renommer les modules de fenêtres](/docs/migrate/from-2.x#renommer-les-modules-de-fenêtres).
+- **Le tray fait partie de Nucleus** (#948). ComposeNativeTray devient le module `tray`
+  (`nucleus.tray`, icône et menu, sans runtime de fenêtres) et le module `tray-app`
+  (`nucleus.tray-app`, `TrayApp`). Les packages passent de `dev.nucleusframework.composenativetray`
+  à `dev.nucleusframework.tray`, et le tray partage la version de Nucleus. Les backends Windows,
+  macOS et Linux sont réécrits après des suites de torture. Voir
+  [Passer le tray aux modules tray de Nucleus](/docs/migrate/from-2.x#passer-le-tray-aux-modules-tray-de-nucleus).
+- **Les fournisseurs de l'API de fenêtres v2 suivent Compose 1.13** (#934).
+  `WindowPositionProvider.CenteredOnScreen` devient `CenteredInScreenBounds` et `AlignedToScreen`
+  devient `AlignedToScreenAvailableBounds`. Voir [État de fenêtre](/docs/windows/window-state).
+
+- **`GitHubProvider` ne prend plus de token** (#790). `GitHubProvider(owner, repo, token)` ne
+  compile plus ; les dépôts privés et GitHub Enterprise Server passent par le nouveau
+  `PrivateGitHubProvider(owner, repo, token)`. Voir [Passer les dépôts privés à
+  PrivateGitHubProvider](/docs/migrate/from-2.x#passer-les-dépôts-privés-à-privategithubprovider).
+- **`TabHoverPreview.nativeLayer` est supprimé** (#803). La carte de survol s'ouvre comme les autres
+  popups de la fenêtre ; pour qu'elle déborde d'une fenêtre `TabWindows`, ouvrez les fenêtres
+  vous-même avec `nativePopupLayers = true`. Voir [Mettre à jour les aperçus d'onglet au
+  survol](/docs/migrate/from-2.x#mettre-à-jour-les-aperçus-donglet-au-survol).
+- **Tao est le seul backend de fenêtrage** (#593). `decorated-window-awt`, `decorated-window-jbr`
+  et `decorated-window-jni` disparaissent, avec `NucleusBackend`, `LocalNucleusBackend`,
+  `nucleusApplication(backend = …)` et `NucleusApplicationScope.backend`.
+  `nucleus-application` apporte désormais `window-runtime` (anciennement `decorated-window-tao`)
+  lui-même. Voir
+  [Supprimer la sélection du backend](/docs/migrate/from-2.x#supprimer-la-sélection-du-backend).
+- **Plus de fenêtres AWT** (#593). Les `Window`, `DialogWindow` et `Tray` AWT de Compose Desktop
+  ne sont plus pris en charge (importez à la place les `Window` et `DialogWindow` de Nucleus),
+  `NucleusWindowUnsafe.awtWindow` / `awtDialog` sont supprimés, tout comme les
+  surcharges AWT sans receiver de `MaterialDecoratedWindow`, `MaterialDecoratedDialog`,
+  `JewelDecoratedWindow` et `JewelDecoratedDialog`. Voir
+  [Remplacer les fenêtres, dialogues et tray de Compose Desktop](/docs/migrate/from-2.x#remplacer-les-fenêtres-dialogues-et-tray-de-compose-desktop)
+  et [les fenêtres de toolkit](/docs/toolkits#ouvrir-une-fenêtre-de-toolkit).
+- **L'API window v2 passe dans un package Nucleus** (#634). Importez
+  `dev.nucleusframework.window.tao.v2` au lieu de `androidx.compose.ui.window.v2` ; Nucleus
+  n'accepte aucun type v2 de Compose. Voir
+  [État de fenêtre](/docs/windows/window-state#utiliser-lapi-window-v2).
+- **`NucleusWindowHost.Window` prend `minimizable` et `maximizable`** (#680, #684). Les hôtes
+  personnalisés doivent ajouter les deux paramètres. Voir
+  [Mettre à jour les hôtes de fenêtre personnalisés](/docs/migrate/from-2.x#mettre-à-jour-les-hôtes-de-fenêtre-personnalisés).
+- **Les options store du PKG ne compilent plus** (#688). `macOS.appStore` et
+  `TargetFormat.isStoreFormat` sont dépréciés au niveau ERROR. Choisissez le canal avec
+  `macOS { pkg { appStore = … } }` et détectez le sandbox avec `ExecutableRuntime.isSandboxed()`.
+  Voir [Choisir un canal PKG](/docs/packaging/macos#choisir-un-canal-pkg).
+
+### Changements de comportement
+
+- **Les libellés du menu du tray sont littéraux** (#948). `&` et `_` ne sont plus des
+  mnémoniques, et un libellé `-` est un élément ; utilisez `Divider()` pour les séparateurs. Chaque
+  tray est indépendant, et les callbacks exécutent toujours les lambdas les plus récentes. Voir
+  [Menu du tray](/docs/os/tray/menu).
+- **Chaque fenêtre a son propre `ViewModelStore` et son propre propriétaire de cycle de vie**
+  (#913), et les view models d'un contenu relocalisable le suivent quand il change de fenêtre. Voir [Fenêtres](/docs/windows).
+
+- **AppX n'est plus sandboxé** (#793). Il passe par le pipeline Windows standard, ce qui ajoute
+  `packageGraalvmAppX`, et `ExecutableRuntime.isSandboxed()` y renvoie `false` ; utilisez
+  `isAppX()`. Voir [Construire un package AppX ou
+  MSIX](/docs/packaging/windows#construire-un-package-appx-ou-msix).
+- **`javaHome` suit par défaut la toolchain JVM** (#853, #830). `run` et le packaging utilisent
+  `java.toolchain` / `jvmToolchain(...)` au lieu du JDK du daemon Gradle. Voir [Appliquer le
+  plugin](/docs/start/install#appliquer-le-plugin).
+- **Les AppImage tournent sur le runtime type2 statique** (#845) et n'ont plus besoin de `libfuse2`
+  ; `Store` produit une image gzip, tous les autres niveaux la même image zstd. Voir [Construire un
+  AppImage](/docs/packaging/linux#construire-un-appimage).
+- **Les suffixes SemVer fonctionnent sur macOS et Windows** (#255). `1.2.0-beta.1` s'empaquette ; le
+  bundle reçoit `1.2.0` et les installateurs gardent la version complète. Voir [Écrire la
+  configuration minimale](/docs/start/configuration#écrire-la-configuration-minimale).
+- **Un dialogue modal reprend l'activation de sa propriétaire** (#869, #515). Un clic sur la
+  propriétaire, son bouton dans la barre des tâches, Alt+Tab ou `toFront()` fait passer le dialogue
+  au premier plan avec le focus clavier. Voir [Bloquer la
+  propriétaire](/docs/windows/dialogs-popups#bloquer-la-propriétaire).
+- **Windows : un `DecoratedDialog` désactive sa propriétaire** (#872, #832). La propriétaire refuse
+  clics, touches et barre de titre tant que le dialogue est visible, et un clic dessus fait
+  clignoter le dialogue. macOS reçoit aussi le bloqueur de pointeur dans la scène. Voir [Bloquer la
+  propriétaire](/docs/windows/dialogs-popups#bloquer-la-propriétaire).
+- **Windows : `onCloseRequest` peut s'opposer à la déconnexion et à l'arrêt** (#766, #751). La
+  déconnexion, le redémarrage, l'arrêt et les fermetures du Restart Manager suivent le même quit
+  que Cmd+Q sur macOS, et l'app ne se termine qu'une fois la fin de session confirmée par Windows.
+  Voir [Gérer un quit système](/docs/lifecycle/application#gérer-un-quit-système).
+- **Windows : les pavés tactiles de précision défilent avec des événements `Pan*`** (#871, #706).
+  Le défilement à deux doigts et le pincement passent par DirectManipulation, avec l'inertie de
+  l'OS. Les handlers qui n'écoutent que `Scroll` doivent gérer `PanMove` ;
+  `-Dnucleus.tao.directManipulation=false` rétablit l'ancienne émulation. Voir
+  [Défiler](/docs/input/trackpad-gestures#défiler).
+- **macOS : une app au repos ou masquée laisse le Mac se mettre en veille** (#877). Les fenêtres
+  hors de vue sautent leurs frames, le display link s'arrête entre les frames, et les surveillances
+  d'accessibilité et d'instance unique n'interrogent plus. Une app masquée passe d'environ 14 % de
+  CPU à moins de 1 %. Voir [Fenêtres au repos](/docs/performance/rendering#fenêtres-au-repos).
+- **Windows : plus de miroir de frame sous le niveau Direct3D 11_0** (#883). Les fenêtres maximisées
+  et en plein écran ne deviennent plus noires sur les GPU WDDM 1.1 ;
+  `-Dnucleus.tao.windowsFrameMirror=false` coupe le miroir ailleurs. Voir [Notes sur le
+  rendu](/docs/performance/rendering#notes).
+- **Linux : `desktopEntries` peut définir `Comment` et `Categories`** (#875). Les deux étaient
+  écrasés par `description` et `appCategory`, et `menuGroup` sert désormais de repli à
+  `appCategory`. Voir [Localiser l'entrée de
+  bureau](/docs/packaging/linux#localiser-lentrée-de-bureau).
+- **macOS : un élément de menu lié à Cmd+Q gère le raccourci** (#775, #749). Il s'exécute à la place
+  de la fermeture intégrée, et émet un bip quand il est désactivé. Voir [Gérer
+  Cmd+Q](/docs/os/menus/menu-bar#gérer-cmdq).
+- **Les demandes de focus prennent d'elles-mêmes le jeton d'activation Wayland** (#773, #739).
+  `requestFocus()` / `toFront()` depuis un raccourci global ou une action de notification Linux
+  ramène la fenêtre au premier plan. Voir [Ramener une fenêtre au premier
+  plan](/docs/os/global-hotkey#ramener-une-fenêtre-au-premier-plan).
+- **Les cartes de survol des onglets s'animent comme celles de Chromium** (#803). Elles apparaissent
+  en fondu, glissent d'un onglet à l'autre et disparaissent en fondu. Voir [Dessiner les
+  aperçus](/docs/tool-windows/tabs#dessiner-les-aperçus).
+- **Un pincement annulé annule la saisie de pointeur** (#789, #799, #807). Sous macOS et Linux,
+  `ScaleEnd` est suivi d'une annulation de la saisie, et un pan de trackpad en cours se termine
+  d'abord. Voir [Zoomer par pincement](/docs/input/trackpad-gestures#zoomer-par-pincement).
+- **Les fenêtres au repos rendent leur mémoire GPU** (#860, #866). Le cache de ressources de Skia
+  est purgé 3 s après la dernière frame d'une fenêtre, et aussitôt quand elle est réduite. Voir
+  [Fenêtres au repos](/docs/performance/rendering#fenêtres-au-repos).
+- **Un dispatch sur `Dispatchers.Main` ne produit plus de frame** (#770). Sous Linux et Windows, une
+  boucle `delay` ou un `withContext(Dispatchers.Main)` ne dessine plus de frame à lui seul. Voir
+  [Fenêtres au repos](/docs/performance/rendering#fenêtres-au-repos).
+- **Les éléments lazy sont désactivés hors de la frame** (#808).
+  `-Dnucleus.tao.outOfFrameExecutor=false` rétablit l'ancien comportement. Voir
+  [Notes](/docs/performance/rendering#notes).
+- **`SystemInfo.process(pid)` ne lit qu'un processus** (#779, #784, #797) au lieu de parcourir la
+  table des processus pour chaque champ. Voir [Infos système](/docs/os/system-info).
+- **Cmd+Q et Dock → Quitter appellent `onCloseRequest`** (#696). Chaque fenêtre ouverte reçoit
+  la demande : un gestionnaire qui ne quitte jamais bloque la fermeture. Voir
+  [Gérer un quit système](/docs/lifecycle/application#gérer-un-quit-système).
+- **Les callbacks natifs s'exécutent sur le thread UI de l'hôte** (#687). Notifications,
+  contrôles média et launchers passent par le nouveau `NucleusUiThread` au lieu de l'EDT AWT, et
+  les listeners des raccourcis globaux ne tournent plus sur un thread natif (#721).
+  Voir [Les callbacks natifs sur le thread UI](/docs/concepts/threading#les-callbacks-natifs-sur-le-thread-ui).
+- **Le pincement arrive en événements Compose `Scale`** (#662). `detectTransformGestures` ne le
+  voit plus ; utilisez `Modifier.transformable` ou un listener `PointerEventType.Scale*`. Voir
+  [Zoomer par pincement](/docs/input/trackpad-gestures#zoomer-par-pincement).
+- **L'instance unique est désactivée en développement** (#717). `enableSingleInstance` vaut
+  `!ExecutableRuntime.isDev()` par défaut. Voir
+  [L'activer en dev](/docs/lifecycle/single-instance#lactiver-en-dev).
+- **FileKit est initialisé pour vous** (#718) avec `NucleusApp.appId` quand il est sur le
+  classpath. Désactivez-le avec `initializeFileKit = false`. Voir
+  [Initialiser FileKit](/docs/lifecycle/application#initialiser-filekit).
+- **Texte LCD / ClearType sous Windows** (#626). Les fenêtres opaques affichent le texte en
+  sous-pixel par défaut. Voir
+  [Afficher du texte ClearType sous Windows](/docs/windows/hidpi#afficher-du-texte-cleartype-sous-windows).
+- **Les polices du JRE sont retirées de l'image runtime** (#694). Une app qui dessine du texte
+  via AWT ou Swing règle `stripJreFonts = false`. Voir
+  [Alléger l'image runtime](/docs/packaging#alléger-limage-runtime).
+- **Les bibliothèques JNI de Nucleus sont livrées à côté de l'app** (#712), plus dans ses JAR,
+  et une app empaquetée n'extrait plus rien au premier lancement. Voir
+  [Bibliothèques natives à côté de l'application](/docs/packaging#bibliothèques-natives-à-côté-de-lapplication).
+- **Plus de sondage du thème système** (#716). `nucleusApplication` coupe le sondage de Compose
+  (une fois par seconde) et fournit `LocalSystemTheme` depuis son propre détecteur. Voir
+  [Mode sombre](/docs/os/theme/dark-mode#thème-fourni-par-nucleusapplication).
+
+### Nouvelles fonctionnalités
+
+- **`Window` et `DialogWindow` avec les décorations de la plateforme** (#841, #864). La plateforme
+  dessine la barre de titre et le cadre : AppKit sous macOS, la barre de légende Win32 avec Snap
+  Layouts sous Windows, le gestionnaire de fenêtres, KWin ou GTK sous Linux. `Window` prend les
+  paramètres et les valeurs par défaut du `Window` de Compose Desktop : porter un appel se résume
+  à changer l'import. Voir
+  [Choisir un type de fenêtre](/docs/windows#choisir-un-type-de-fenêtre).
+- **Module `authentication`** (#887). Demande à l'OS de confirmer la présence du propriétaire de
+  l'appareil depuis du code Kotlin Multiplatform : Touch ID sous macOS, Face ID ou Touch ID sous
+  iOS, Windows Hello, `BiometricPrompt` sous Android et polkit sous Linux. Le bloc
+  `linux { polkitActions { } }` du plugin installe l'action polkit. Voir
+  [Authentification](/docs/os/authentication).
+- **App links** (#939). `nativeDistributions { appLinks("example.com") }` ouvre des
+  liens `https://` vérifiés dans l'application : via `windows.appUriHandler` dans les packages AppX
+  Windows, via les Universal Links dans les builds macOS signés. Les liens arrivent dans
+  `onDeepLink`. Voir [App links](/docs/lifecycle/app-links).
+- **Détails des disques et demandes d'éjection** (#888). `DiskInfo` gagne `volumeId` et
+  `connection`, `disksFlow()` suit les disques qui apparaissent et disparaissent, et
+  `onEjectRequest { }` peut refuser une éjection sous Windows et macOS. Voir
+  [Infos système](/docs/os/system-info).
+- **Les installations Linux échouées sont signalées** (#910). Après l'échec d'une installation deb
+  ou rpm, l'application continue de tourner et `consumeInstallFailure()` renvoie la version, le code
+  de sortie et la sortie. Voir [Mise à jour automatique](/docs/packaging/auto-update).
+- **Texte et URL déposés** sous Windows et Linux (#947, #930). Lisez-les dans `event.taoPayload`.
+  Voir [Glisser-déposer](/docs/input/drag-and-drop).
+- **`NativeView(placedAsOverlay = true)`** sous macOS (#924, #920) place la vue au-dessus de
+  Compose, découpée par ses ancêtres Compose. Voir [Vues natives](/docs/native-content/native-views).
+- **Tactile direct sous macOS 27** (#893, #892) : écrans tactiles et Sidecar arrivent dans Compose
+  comme entrée tactile. Voir [Stylet et tactile](/docs/input/pen-stylus).
+
+- **Module `microsoft-store`** (#566). Lit la licence Microsoft Store et l'essai gratuit d'une
+  application payante, vend la version complète et des add-ons (durables, consommables,
+  abonnements) depuis l'application, suit les renouvellements et les remboursements, et installe
+  les mises à jour du Store depuis l'application. Voir [Microsoft Store](/docs/microsoft-store).
+- **Flathub à partir du `tar.gz` publié** (#900, #898, #918). Avec `linux { flathub { } }`,
+  l'archive publiée porte la metainfo AppStream, l'entrée de bureau, l'icône et les types MIME de
+  l'application sous `share/`, et `generateFlathubRepository` écrit le manifeste Flathub qui la
+  réempaquette : une application au code fermé arrive sur Flathub sans build depuis les sources. Le nouveau module `flatpak` suit
+  le dépôt distant de l'application, installe les mises à jour depuis l'application et redémarre
+  dessus. Voir [Flathub](/docs/flathub).
+- **Widgets** (#911, #927), expérimental. Écrivez un widget une seule fois en Kotlin, à la manière de
+  Glance (`widget-runtime`), et affichez-le dans le panneau de widgets de Windows 11
+  (`widget-windows`, AppX / MSIX), sur le bureau macOS (`widget-macos`, WidgetKit) et sur l'écran
+  d'accueil iOS (`widget-ios`) et Android (`widget-runtime` lui-même, en app widgets). Les blocs `windows { widgets { } }` et `macOS { widgets { } }` du
+  plugin Gradle les empaquettent. Voir [Widgets](/docs/os/widgets).
+- **Module `speech-recognition`** (#724). Transcrit la parole en streaming avec le moteur natif
+  sous Windows, macOS, Android et iOS, et `Dictation` transforme les transcriptions en
+  modifications de champ de texte. Voir [Reconnaissance vocale](/docs/os/speech-recognition).
+- **Module `location`** (#726). Lit la position de l'appareil depuis du code Kotlin
+  Multiplatform sous Windows, macOS, Linux, Android, iOS et le web, avec des positions ponctuelles,
+  un flow de mises à jour et des demandes d'autorisation. Voir [Localisation](/docs/os/location).
+- **Module `native-proxy`** (#427). Lit la configuration proxy de l'OS sous Windows, macOS et
+  Linux, scripts PAC compris sous Windows et macOS, et l'installe comme `ProxySelector` de toute la
+  JVM. Voir [Proxy natif](/docs/performance/native-proxy).
+- **Module `screen-capture`** (#730, #637). Capture un écran, une zone ou n'importe quelle fenêtre
+  en pixels physiques, sans AWT, via GDI, ScreenCaptureKit, X11 ou le portail Wayland. Voir
+  [Capture d'écran](/docs/os/screen-capture).
+- **`SystemInfo.connectivityFlow()`** (#858, #835). Émet l'état de la connectivité, puis chaque
+  changement, avec un nouveau `ConnectivityLevel` (`FULL`, `CAPTIVE_PORTAL`, `LIMITED`, `LOCAL`,
+  `NONE`). Sous Windows, `isConnected` signifie désormais un réseau routé. Voir [Suivre la
+  connectivité](/docs/os/system-info#suivre-la-connectivité).
+- **`SystemInfo.renderTier()`** (#883). Distingue un GPU logiciel ou ancien d'un GPU capable, pour
+  couper le contenu 3D lourd. Voir [Détecter un GPU
+  faible](/docs/os/system-info#détecter-un-gpu-faible).
+- **Rôle et rang des types de documents macOS** (#886, #881). Chaque type de document déclare
+  désormais un `LSHandlerRank`, ce qui lève ITMS-90788, et `macOS { fileAssociation(..., role,
+  rank) }` règle les deux clés. Voir [Déclarer les types de
+  documents](/docs/packaging/macos#déclarer-les-types-de-documents).
+- **Chemins des fichiers glissés pendant le survol** (#810). `shouldStartDragAndDrop`, `onEntered`
+  et `onMoved` voient les fichiers glissés sur tous les OS : une cible peut accepter selon
+  l'extension. Voir [Recevoir des fichiers
+  déposés](/docs/input/drag-and-drop#recevoir-des-fichiers-déposés).
+- **`SingleInstanceManager.directoryWatcher`** (#877) remplace le `WatchService` du JDK.
+  `nucleusApplication` y branche `fs-watcher` sous macOS. Voir [Instance
+  unique](/docs/lifecycle/single-instance#référence-de-lapi).
+- **Redessin partiel** (#756, #824). Avec `nucleusOptimization { partialRedraw = true }`, ou le pack
+  `nucleusOptimization` entier, une frame ne repeint et ne présente que ce qui a changé, sous macOS,
+  Windows et Linux, sur la JVM comme en image native. Voir [Activer le redessin
+  partiel](/docs/performance/rendering#activer-le-redessin-partiel).
+- **Bloc `debug { }` pour la tâche `run`** (#756). `partialRedraw { tint; stats; verify }` fait
+  clignoter ou journalise ce que chaque frame repeint, et `recomposition { enabled; top }`
+  journalise les composables les plus exécutés. Voir [Voir ce que chaque frame
+  repeint](/docs/performance/rendering#voir-ce-que-chaque-frame-repeint).
+- **`layoutPolicy` sur toutes les barres de titre** (#781). `TitleBar`, `DialogTitleBar` et les
+  barres de titre Material 2, Material 3 et Jewel acceptent `TitleBarLayoutPolicy.FillCenter`, qui
+  étire l'enfant centré entre les éléments de début et de fin. Voir [Disposer la barre de
+  titre](/docs/windows#disposer-la-barre-de-titre).
+- **Les barres de titre suivent le mode de décoration de KWin** (#825). Quand le compositeur ne veut
+  aucune décoration, les barres de titre fournies retirent les contrôles de la fenêtre mais gardent
+  le contenu de l'application. Un chrome personnalisé lit `TaoWindow.isDecorationSuppressed`. Voir
+  [Suivre les décorations du
+  compositeur](/docs/windows/linux-wayland#suivre-les-décorations-du-compositeur).
+- **Le tactile fait apparaître la barre de titre en plein écran** (#825). Avec
+  `Modifier.newFullscreenControls()` sous Windows et Linux, un appui fait apparaître la barre et un
+  appui en dehors la masque. Voir [Modifiers de barre de
+  titre](/docs/windows#modifiers-de-barre-de-titre).
+- **Distinguer la répétition d'une touche maintenue d'un nouvel appui** (#805). `KeyEvent.isRepeat`
+  (expérimental) vaut `true` pour les appuis répétés automatiquement : un Ctrl+W maintenu n'agit
+  qu'une fois. Voir [Ignorer la répétition
+  automatique](/docs/input/keyboard#ignorer-la-répétition-automatique).
+- **Les stylets de tablette arrivent en `PointerType.Stylus` et `Eraser`** (#857, #859, #870) sous
+  Linux, macOS et Windows. Voir [Lire le type de
+  pointeur](/docs/input/pen-stylus#lire-le-type-de-pointeur).
+- **API publique de glisser par transfert** (#863, expérimentale). `TransferDrag`,
+  `Modifier.transferDragHandle`, `TransferGhostSource` et `TransferDragGesture` permettent à votre
+  propre disposition de docking ou d'onglets de transporter des glissers entre fenêtres sous Wayland
+  natif. Voir [Transporter un glisser entre fenêtres sous
+  Wayland](/docs/input/drag-and-drop#transporter-un-glisser-entre-fenêtres-sous-wayland).
+- **Restreindre la place d'un onglet** (#804). `TabWorkspace.constrainIndex` s'applique à `move`,
+  `reorder`, à la première déclaration et à chaque aperçu de dépôt, par exemple pour garder les
+  onglets épinglés en tête. Voir [Garder les onglets épinglés en
+  tête](/docs/tool-windows/tabs#garder-les-onglets-épinglés-en-tête).
+- **Un satellite flottant peut confier toute sa barre de titre au compositeur** (#802). Avec
+  `Satellite(floatingBarMovesWindow = true)`, toute la barre déplace la fenêtre sous Wayland natif.
+  Voir [Confier toute la barre au
+  compositeur](/docs/tool-windows/satellites#confier-toute-la-barre-au-compositeur).
+- **Les raccourcis globaux signalent relâchements et répétitions** (#773, #739).
+  `HotKeyEventListener` reçoit chaque `HotKeyEvent` avec son `state`, `isRepeat`, `timestamp` et
+  l'`activationToken` Wayland. Voir [Suivre les appuis et les
+  relâchements](/docs/os/global-hotkey#suivre-les-appuis-et-les-relâchements).
+- **`TaoRootsForTest` expose les racines Compose des fenêtres Tao** (#826, expérimental) : un
+  harnais de bout en bout intégré à l'application pilote une vraie fenêtre native. Voir
+  [Tests](/docs/concepts/testing#cliquer-sur-un-nœud-par-son-test-tag).
+- **Le Nucleus Lab remplace les applications de démo** (#795). Une seule application de sondes, une
+  par fonctionnalité, ouverte avec `-Dlab.probe=<id>` ou `nucleus-lab://probe/<id>`. Voir [Vérifier
+  un module avec le Nucleus Lab](/docs/concepts/testing#vérifier-un-module-avec-le-nucleus-lab).
+- **La signature Windows couvre l'image de l'application** (#763, #748). Les lanceurs et les DLL
+  embarquées, y compris celles des JAR non signés, sont signés avant l'installateur : Smart App
+  Control les charge. Voir [Signer les binaires
+  embarqués](/docs/packaging/code-signing#signer-les-binaires-embarqués).
+- **Tout le runtime C++ MSVC est livré avec l'application** (#834), dans les images JVM (`windows {
+  bundleCRuntime }`) et GraalVM. Voir [Embarquer le runtime Visual
+  C++](/docs/packaging/windows#embarquer-le-runtime-visual-c).
+- **Règles consommateur ProGuard** (#787). `proguard { consumerRules = true }` applique les règles
+  `META-INF/proguard/` des dépendances et conserve leurs fournisseurs `META-INF/services`. Voir
+  [Appliquer les règles consommateur des
+  bibliothèques](/docs/reference/gradle-dsl#proguard-consumer-rules).
+- **Limite des arènes malloc de glibc** (#769, #757). `nucleusOptimization { mallocArenas = true }`
+  limite les arènes de glibc à 2 sous Linux. Voir [Limiter les arènes malloc de glibc sous
+  Linux](/docs/performance/startup#limiter-les-arènes-malloc-de-glibc-sous-linux).
+- **Intégration de l'AppImage au bureau** (#847, #848). `AppImageIntegration` installe l'entrée
+  `.desktop` et les icônes de l'image après accord de l'utilisateur. Voir [Intégrer l'AppImage au
+  bureau](/docs/packaging/linux#intégrer-lappimage-au-bureau).
+- **Chaînes d'Info.plist localisées** (#854). `macOS { infoPlist { localization(...);
+  localizationsDir } }` écrit `<lang>.lproj/InfoPlist.strings`. Voir [Localiser les chaînes
+  d'Info.plist](/docs/packaging/macos#localiser-les-chaînes-dinfoplist).
+- **Recherche des mises à jour GitHub sans l'API REST** (#790). `GitHubProvider` lit les releases
+  publiques via `releases.atom`, accepte `host` et `protocol`, et choisit la version la plus haute
+  du canal du client. Voir [Choisir un canal de
+  release](/docs/packaging/auto-update#choisir-un-canal-de-release).
+- **Tester les mises à jour sans publier de release** (#725). Simulez une mise à jour depuis
+  `./gradlew run` (`-Pnucleus.updater.simulate=update`), pointez l'application vers la sortie du
+  packaging (`nucleus.updater.feedUrl`), ou servez le build suivant avec `serveUpdateFeed`. Une
+  application installée n'accepte ces options qu'avec `allowLaunchOverrides`. Le nouveau module
+  `updater-testing` fournit un hôte de release qui injecte des pannes pour les tests automatisés.
+  Chaque sortie de packaging contient désormais son `latest*.yml`. Voir
+  [Tester les mises à jour](/docs/packaging/test-updates).
+- **Boutons précédent et suivant de la souris** (#728) : ils arrivent dans Compose sous la forme
+  `PointerButton.Back` et `PointerButton.Forward` sur les trois OS. Voir
+  [Boutons de la souris](/docs/input/mouse-buttons).
+- **Feuille de partage** (#727). Le nouveau module `share` ouvre la feuille de partage du système
+  depuis du code Kotlin Multiplatform sous macOS, Windows, Linux, Android, iOS et sur le web.
+  `NucleusWindow.share` la rattache à une fenêtre. Voir [Feuille de partage](/docs/os/share).
+- **Onglets dans des fenêtres gérées par l'application** (#731, #732, `@ExperimentalNucleusApi`).
+  `TabWindows` prend un slot `titleBar`, et ses éléments sont publics : `BindTabGroupWindow`,
+  `TabGroupWindowPlacement`, `TabDragGhostWindow`, `rememberTabStripDrag`,
+  `Modifier.tabStripGrip` et `Modifier.tabStripCarry`. `TabGripCursor` règle le pointeur sur les
+  onglets. Voir
+  [Ouvrir les fenêtres d'onglets vous-même](/docs/tool-windows/tabs#ouvrir-les-fenêtres-donglets-vous-même).
+- **Glisser des onglets entre workspaces** (#734, `@ExperimentalNucleusApi`). `linkedWorkspaces`
+  et `onForeignDrop` permettent à un onglet d'atterrir sur la barre d'un autre `TabWorkspace`.
+  Voir [Glisser des onglets entre workspaces](/docs/tool-windows/tabs#glisser-des-onglets-entre-workspaces).
+- **`controlButtonsDirection` sur `Satellite`** (#733) : les satellites flottants placent leurs
+  contrôles du même côté que la fenêtre principale.
+- **Mise à jour à chaud sous Windows** (#720). Sur une installation NSIS par utilisateur,
+  `installAndRestart` installe la nouvelle version pendant que l'application tourne, puis bascule
+  dessus dès que sa première fenêtre est à l'écran. Les autres instances découvrent la mise à jour
+  via `pendingRestartVersion`. Les installations NSIS placent désormais le runtime et
+  l'application dans `versions\<version>\`. Voir
+  [Mettre à jour sans fermer l'application sous Windows](/docs/packaging/auto-update#mettre-à-jour-sans-fermer-lapplication-sous-windows).
+- **Dialogues FileKit rattachés à une fenêtre** (#722). `withFileKitDialogSettings` renseigne le
+  parent du sélecteur sous Windows, X11 et Wayland. FileKit passe en 0.16.0. Voir
+  [Rattacher le dialogue à une fenêtre](/docs/os/file-dialogs#rattacher-le-dialogue-à-une-fenêtre).
+- **Fenêtres satellites et docking** (#635, #663, #695, `@ExperimentalNucleusApi`). Les palettes
+  suivent le document actif, s'ancrent dans un `DockLayout` et en ressortent. Côtés partagés ou
+  empilés, tailles par panneau, `dockSides`, `floatable`, `reorderable` et bornes d'épaisseur.
+  Voir [Satellites](/docs/tool-windows/satellites) et [Docking](/docs/tool-windows/docking).
+- **Onglets façon Chrome** (#635, #663, #695, `@ExperimentalNucleusApi`). `Tab` et `TabWindows`
+  détachent un onglet dans une nouvelle fenêtre et le rattachent, avec aperçus personnalisables
+  et barres de droite à gauche. Voir [Onglets](/docs/tool-windows/tabs).
+- **API window v2** (#634, #647, #674, #675). `WindowState` / `DialogState` avec `requestSize`,
+  `requestScreen`, `TaoMonitors`, et des fenêtres wrap-content centrées une fois mesurées. Voir
+  [État de fenêtre](/docs/windows/window-state).
+- **`minimizable` et `maximizable`** (#680, #684) sur `DecoratedWindow` et `HostedWindow`, pour
+  une fenêtre avec le seul bouton de fermeture. Voir
+  [Régler le chrome de la fenêtre](/docs/windows#régler-le-chrome-de-la-fenêtre).
+- **`exitProcessOnExit`** (#676) sur `nucleusApplication`. Voir
+  [Choisir le comportement à la sortie](/docs/lifecycle/application#choisir-le-comportement-à-la-sortie).
+- **Watchdog de la boucle d'événements sous Windows** (#710). Une boucle bloquée journalise un
+  `SEVERE` avec un thread dump ; branchez `onUnresponsive`, `onResponsive` et
+  `expectUnresponsive`. Voir
+  [Détecter une boucle d'événements bloquée](/docs/concepts/threading#détecter-une-boucle-dévénements-bloquée).
+- **Couches popup placées par rapport à l'écran** (#651) et `NativePopupLayers { }` pour un seul
+  sous-arbre. Voir
+  [Dialogues et popups](/docs/windows/dialogs-popups#comment-les-popups-se-placent-à-lécran).
+- **`TaoPointerIcons`** pour Grab, Move, NotAllowed, Wait et les curseurs de redimensionnement.
+  Voir [Icônes de pointeur](/docs/input/pointer-icons#icônes-disponibles).
+- **Pack de démarrage** (#639, #669, #715). `nucleusOptimization` active le Serial GC, un tas
+  compact, un JAR unique, le GC au repos et `lastJdk` (OpenJDK 27). Voir
+  [Démarrage](/docs/performance/startup).
+- **Provisionnement de Node.js** (#709, #711). Le plugin télécharge Node.js pour
+  electron-builder (désormais 26.16.1) ; la CI n'a plus besoin de `setup-node`. Voir
+  [Provisionner Node.js](/docs/packaging#provisionner-nodejs).
+- **Extensions d'application macOS** (#396). Intégrez et signez des bundles `.appex` déjà
+  compilés. Voir [Intégrer des extensions d'application](/docs/packaging/macos#intégrer-des-extensions-dapplication).
+- **PKG Developer ID avec scripts d'installation** (#688). Voir
+  [Empaqueter un PKG Developer ID](/docs/packaging/macos#empaqueter-un-pkg-developer-id).
+- **Répertoire de cache des bibliothèques natives** (#686). `-Dnucleus.native.cacheDir` ou
+  `NativeLibraryLoader.cacheDirectory`. Voir
+  [le loader de bibliothèques natives](/docs/performance/native-library-loader).
+- **GraalVM 25i4 par défaut** (#698) et **G1 dans les images natives sous Windows et macOS**
+  (#708) à partir de GraalVM 25.4. Voir
+  [Choisir un garbage collector](/docs/performance/graalvm/configuration#choisir-un-garbage-collector).
+- **ANGLE depuis Maven, D3D11 seulement** (#707). Voir
+  [Livrer les bibliothèques ANGLE](/docs/packaging/windows#livrer-les-bibliothèques-angle).
+
+### Dépendances
+
+- **Kotlin 2.4.21, Compose Multiplatform 1.13.0, Jewel 0.43.0** (#934, #966). Les applications
+  ont besoin de Kotlin 2.4.21 ou plus récent et de Compose 1.13. Voir
+  [Compatibilité](/docs/start/install#compatibilité).
+- **electron-builder 26.18.1** (#940).
+- **Tao embarqué en 0.37.3** (#950).
+- **GraalVM 25i6 (25.6.5.1) par défaut** pour le canal innovation (#964).
+
+### Corrections de bugs
+
+- **Les packages AppX reçoivent leurs associations de fichiers** (#937).
+- **Le texte tapé arrive après son key-down** sous macOS et Linux, et les frappes de la méthode de
+  saisie lui restent (#949).
+- **Corrections de rendu** : les fenêtres X11 ne clignotent plus en transparent au changement de
+  focus (#956), les présentations Wayland gardent le rythme quand une fenêtre est masquée (#960,
+  #958), les étapes de redimensionnement macOS se présentent dans la transaction de la fenêtre
+  (#955, #953), les surfaces GL en couche masquées sous Windows terminent leur peinture (#926), et
+  les fenêtres se repeignent quand l'écran de la console se rallume (#971, #962).
+- **Déplacement des fenêtres** : un dialogue macOS suit le pointeur (#954), et déplacer une fenêtre
+  en partie hors écran ne saccade plus sous Windows (#968).
+- **Les dialogues à contenu ajusté** prennent leur taille depuis la largeur demandée, à toute
+  échelle (#933, #890).
+- **Un dialogue modal rend le focus à son propriétaire** à sa fermeture (#946, #832), et une couche
+  de popup native qui a le focus reçoit le clavier sous Windows.
+- **Une `NativeView` qui quitte la composition** pendant la passe d'overlay de fusion ne fait plus
+  planter Windows (#970, #901).
+- **Le watchdog** ne signale plus un blocage laissé par une portée `expectUnresponsive` (#969,
+  #643).
+- **GraalVM** : les images natives headless ignorent `libfontmanager` (#942), et les images
+  sandboxées redirigent les bibliothèques natives en cache (#941).
+- **Les mises à jour deb/rpm Linux se relancent** depuis un répertoire de travail qui existe (#959).
+- **Le planificateur Linux se déclare indisponible dans un Flatpak** (#965), et les manifestes
+  Flathub suivent l'ordre des clés de Flathub (#961).
+- **`ProcessInfo.cmd` renvoie l'argv complet** sous Linux et macOS (#932, #785).
+- **MPRIS sous Linux** garde les identifiants de piste lors des rafraîchissements de métadonnées,
+  extrapole la position et l'arrête à la durée de la piste (#905, #925, #931).
+
+- **Une application Nucleus dans un Flatpak se comporte comme telle** (#897).
+  `ExecutableRuntime.type()` renvoie `FLATPAK` pour une archive réempaquetée, l'`app_id` Wayland
+  est l'id Flatpak de l'application, et la barre de titre garde les boutons réduire et agrandir du
+  bureau. Voir [Flathub](/docs/flathub#où-il-fonctionne).
+- **Les préférences survivent à un redémarrage dans un Flatpak** (#908). `java.util.prefs`,
+  derrière le `Settings()` de multiplatform-settings, écrivait dans un home temporaire ; il écrit
+  maintenant dans le `~/.var/app/<app id>/config` conservé de l'application. Voir
+  [Flathub](/docs/flathub#dans-le-bac-à-sable).
+- **HTTPS fait confiance aux AC de l'utilisateur dans un Flatpak** (#907). `native-ssl` lit les AC
+  installées sur la machine (proxy d'entreprise, filtre) par p11-kit, là où le bac à sable n'avait
+  que celles du runtime. Voir [native-ssl](/docs/performance/native-ssl).
+- **Les notifications Linux passent par le portail dans un Flatpak** (#918). Le manifeste n'a
+  besoin d'aucune permission, comme Flathub l'exige. Voir
+  [Notifications Linux](/docs/os/notifications/linux#notes).
+- **Une icône Flathub de plus de 512 px ne fait plus échouer le build Flatpak** (#909).
+- **Les fenêtres adaptées au contenu s'affichent à leur taille mesurée** (#868, #532), sans passer
+  par la taille de repli. Voir [Adapter la fenêtre à son
+  contenu](/docs/windows/window-state#adapter-la-fenêtre-à-son-contenu).
+- **`dmg.sign = true` signe le DMG** (#855). Voir [Empaqueter un
+  DMG](/docs/packaging/macos#empaqueter-un-dmg).
+- **Les entrées de bureau Linux gardent le nom affiché** (#801).
+- **Les builds release ProGuard passent la vérification** (#794). Les règles par défaut désactivent
+  la spécialisation du type de retour, qui provoquait `VerifyError: Bad return type`.
+- **Un seul package reconstruit par format modifié** (#846).
+- **Un seul `libGLESv2` sous Windows** (#843).
+- **XWayland : les coins arrondis restent transparents** (#884). La surface EGL enfant reçoit un
+  visual 32 bits sous GNOME avec `GDK_BACKEND=x11`, au lieu de coins noirs.
+- **Windows : un glisser ne se termine qu'au relâchement qui l'a terminé** (#885). Un mouvement de
+  souris reçu après le relâchement ne décale plus l'endroit où un onglet est déposé.
+- **Updater** : les métadonnées de build SemVer sont ignorées (#771), `GenericProvider` n'accepte
+  `http` que sur un hôte loopback (#742), les noms de fichier du manifeste ne sortent plus du
+  répertoire de staging (#740), le script DEB/RPM protège ses chemins (#741) et les téléchargements
+  complets sont hachés pendant l'écriture (#780).
+- **Le redessin partiel repeint les couches invalidées pendant la mise en page** (#831), et un popup
+  fermé pendant la mise en page ne lève plus d'exception (#839).
+- **GraalVM** : les images n'embarquent plus Skiko en double (#822), l'analyse statique lit les JAR
+  multi-release pour le JDK de l'image (#861), les natives d'interop C restent hors des métadonnées
+  JNI (#862) et le strip Linux ne concurrence plus ses copies (#800).
+- **Windows : `cpuInfo()` lit les compteurs par CPU via PDH** (#867) au lieu d'une requête WMI
+  lente.
+- **Linux** : les watches récursifs de `fs-watcher` ne débordent plus la file inotify (#851), les
+  notifications conservent les emoji (#849), `system-color` arrête la surveillance quand le bus de
+  session se déconnecte (#783), et le clavier virtuel ne s'ouvre plus sans champ de texte (#850).
+- **Écrans tactiles sous Linux** (#813, #814, #815) : un glissement n'est plus vu comme un tap suivi
+  d'un appui, et les contacts en file ne se rejouent plus après le lever des doigts.
+- **Wayland : un clic sur un onglet sous sa carte de survol reste un clic** (#803).
+- **macOS : `Dispatchers.Main.immediate` s'exécute sans redispatch depuis les callbacks UI** (#852,
+  #829).
+- **Rendu sous Windows** (#761, #764, #873, #874) : les frames propres suivent la fréquence de
+  l'écran, une fenêtre qui déborde du bureau se présente via un miroir DirectComposition, les
+  animations continuent pendant un déplacement ou redimensionnement modal, et un glisser se termine
+  au point de relâchement de l'OS.
+- **Ctrl-clic est un clic secondaire sous macOS** (#737), dans les fenêtres et les popups natifs :
+  `ContextMenuArea` et les menus des champs de texte s'ouvrent dessus.
+- **Polices AWT dans les bundles GraalVM macOS** (#735). `java.awt.Font` n'échoue plus avec
+  `Problem reading font data`, qui faisait planter les applications Jewel au démarrage. Le bundle
+  embarque désormais `Contents/Resources/fontconfig.properties`.
+- **Linux : Xlib thread-safe avec libX11 < 1.8** (#744). Tao appelle `XInitThreads` avant que GTK
+  n'ouvre son display, ce qui corrige des plantages aléatoires `[xcb] Unknown sequence number` sous
+  Ubuntu 22.04 et d'autres distributions plus anciennes.
+- **Lanceur Linux : plus de blocage à la destruction précoce** (#744). Désenregistrer une
+  quicklist ou un menu juste après l'avoir enregistré ne bloque plus.
+- **`TaoWindow.setOuterPosition` refuse les positions impossibles** (#738). NaN, l'infini ou une
+  valeur au-delà de ±1 000 000 dp lèvent une `IllegalArgumentException` qui cite les valeurs, au
+  lieu d'interrompre le processus dans AppKit.
+- **Un seul `TaoGpuRenderContext` par surface** (#752). Chaque appel à
+  `rememberTaoGpuRenderContext()` sur une surface renvoie la même instance : l'état indexé dessus
+  est partagé, comme un moteur Filament par fenêtre.
+- **macOS : une fenêtre créée agrandie revient à sa taille flottante** (#733) au lieu d'une fenêtre
+  de la taille de l'écran.
+- **Onglets** (#731, #732) : un détachement après une restauration ne réutilise jamais l'id d'un
+  groupe restauré, et une barre ne plante plus quand un onglet quitte son groupe alors qu'il est
+  encore disposé.
+- **Les applications empaquetées gardent l'ordre du classpath Gradle** (#729). jpackage triait le
+  classpath par nom de fichier : une application empaquetée pouvait charger une autre copie d'une
+  classe que `./gradlew run`. Les applications Jewel échouaient avec
+  `NoSuchMethodError: Job.cancel$default`.
+- **Manifestes de mise à jour périmés** (#725). Chaque packaging supprime les anciens
+  `latest*.yml` et ne liste que les artefacts de la version empaquetée : les clients ne
+  téléchargent plus un ancien installateur et n'échouent plus sur son checksum.
+- **Le PKG App Store n'est plus notarisé** (#681).
+- **Mises à jour Windows avec un profil accentué** (#720). Les scripts de mise à jour sont écrits
+  avec un BOM, donc Windows PowerShell 5.1 les lit en UTF-8. `consumeUpdateEvent` et
+  `wasJustUpdated` ne signalent plus une mise à jour dont l'installation a échoué.
+- **`jdk.jlink` est retiré de `includeAllModules`** (#682) sur les JDK JEP 493.
+- **`FsWatcher` partage un seul watcher natif par instance** (#683) et signale les renommages
+  macOS en `Moved`. Voir [Gérer les renommages](/docs/lifecycle/fs-watcher#gérer-les-renommages).
+- **NSIS** (#718) : `deleteAppDataOnUninstall` couvre les noms d'image GraalVM personnalisés, un
+  changement de `packageName` atteint l'installateur, et un nouvel empaquetage n'échoue plus sur
+  le launcher en lecture seule. Voir
+  [Personnaliser l'installateur NSIS](/docs/packaging/windows#personnaliser-linstallateur-nsis).
+- **Redimensionnement sans tremblement** sous macOS, Windows et Linux (#678, #689, #691, #693, #704).
+- **Menus contextuels** (#651) : sous Linux le menu s'affiche en `xdg_popup`, et un second clic
+  droit le déplace. Voir
+  [Menus contextuels](/docs/os/menus/context-menu#comportement-du-flyout-à-lécran).
+- **Les exceptions JNI sont journalisées avant d'être effacées** (#677).
+- **Le contenu des fenêtres reste sur l'applier UI** (#649) quand un composable non UI s'exécute
+  dans le scope `nucleusApplication`.
+- **Corrections d'intégration NativeView et TextureView** (#659) sur les trois OS.
+- **Linux : une fenêtre fermée ne reste plus affichée** après le retour de `nucleusApplication` (#714).
+
+## Et ensuite
+
+- [Migrer depuis 1.x](/docs/2.5/migrate/from-1.x) — l'id du plugin, le namespace et les changements d'API pour la montée en 2.0.
+- [Quickstart](/docs/start/quickstart) — compilez et lancez votre première application Nucleus.
+- [GraalVM Native Image](/docs/performance/graalvm) — le pipeline d'image native référencé tout au long de ces notes.
+- [Auto-update](/docs/packaging/auto-update) — les API de l'updater mentionnées dans plusieurs releases.

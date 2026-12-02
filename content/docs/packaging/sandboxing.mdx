@@ -1,106 +1,102 @@
 ---
 title: Sandboxing
-description: How Nucleus builds sandboxed distributions for the App Store, Flatpak, and MSIX store formats.
+description: Build the Mac App Store PKG and Flatpak through the sandboxed pipeline, and detect the sandbox at runtime.
 ---
 
 import { Callout } from 'fumadocs-ui/components/callout';
+import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
 
-Three store formats require a sandboxed build: `Pkg` (macOS App Sandbox), `Flatpak` (Linux), and `AppX` (Windows MSIX). Sandboxed apps cannot extract native libraries to a temporary directory at runtime or load arbitrary code, so Nucleus runs a second build pipeline for these formats. This page describes what that pipeline does and how to configure the parts that need per-project values.
-
-## Request a store format
-
-Add a store format to `targetFormats`. The sandboxed pipeline is enabled automatically when at least one store format is present.
+Two formats run sandboxed: the Mac App Store PKG ([App Sandbox](https://developer.apple.com/documentation/security/app-sandbox))
+and `Flatpak` ([Flatpak sandbox](https://docs.flatpak.org/en/latest/sandbox-permissions.html)).
+Add them to `targetFormats` next to your regular formats, and Nucleus bundles their native
+libraries ahead of time.
 
 ```kotlin title="build.gradle.kts"
-nucleus {
-    application {
-        nativeDistributions {
-            targetFormats(
-                // Non-sandboxed pipeline
-                TargetFormat.Dmg,
-                TargetFormat.Nsis,
-                TargetFormat.Deb,
-                // Sandboxed pipeline
-                TargetFormat.Pkg,
-                TargetFormat.AppX,
-                TargetFormat.Flatpak,
-            )
-        }
+targetFormats(
+    TargetFormat.Dmg, TargetFormat.Nsis, TargetFormat.Deb,
+    TargetFormat.Pkg,     // with macOS { pkg { appStore = true } }, the default
+    TargetFormat.Flatpak,
+)
+```
+
+A PKG with `macOS { pkg { appStore = false } }` is a Developer ID PKG and builds like a DMG. See
+[Choose a PKG channel](/docs/packaging/macos#choose-a-pkg-channel). `AppX` runs with full trust
+and builds like the other Windows formats; see
+[Build an AppX or MSIX package](/docs/packaging/windows#build-an-appx-or-msix-package).
+
+<Callout type="warn" title="Changed in 3.0">
+A PKG no longer implies the App Sandbox, and AppX no longer uses the sandboxed pipeline.
+`TargetFormat.isStoreFormat` and `macOS.appStore` no longer compile, and runtime code that gated
+sandbox behavior on `ExecutableRuntime.isPkg()` should call `ExecutableRuntime.isSandboxed()`. See
+[Migrate from 2.x](/docs/migrate/from-2.x).
+</Callout>
+
+## Keep a library's natives in its JAR
+
+A library whose loader checks the extracted bytes (magic number, checksum) fails in the sandboxed
+build. Exempt its JAR by a name substring:
+
+```kotlin title="build.gradle.kts"
+nativeDistributions {
+    sandboxing {
+        keepNativeLibsInJars("some-validating-lib")
     }
 }
 ```
 
-Run the standard packaging task. Both pipelines run in the same invocation:
+On the Mac App Store, that load can still fail library validation. Prefer a library option that
+takes an external library path when one exists.
 
-```shell
-./gradlew packageDistributionForCurrentOS
+## GraalVM native images
+
+A GraalVM app gets its Mac App Store PKG from a second, sandboxed native image, built next to the
+regular one only when `targetFormats` holds an App Store PKG. DMG, ZIP and Developer ID PKG keep
+the regular image, unchanged.
+
+```bash
+./gradlew packageGraalvmPkg                              # the App Store PKG, from the sandboxed image
+./gradlew runSandboxedGraalvmNativeDistributable          # run the sandboxed app on this Mac
 ```
 
-## How it works
+The sandboxed image differs from the regular one in three ways, all handled by the plugin and by
+`GraalVmInitializer`:
 
-| Format    | OS      | Sandbox model |
-|-----------|---------|---------------|
-| `Pkg`     | macOS   | [App Sandbox](https://developer.apple.com/documentation/security/app-sandbox) |
-| `AppX`    | Windows | MSIX — full trust, but with packaging constraints |
-| `Flatpak` | Linux   | [Flatpak sandbox](https://docs.flatpak.org/en/latest/sandbox-permissions.html) |
+- **Native libraries** that dependency JARs extract at run time (JNA, zstd-kmp, a WebView, a tray)
+  are extracted at build time, signed into `Contents/Frameworks/`, and loaded from there, as in
+  the sandboxed JVM pipeline.
+- **`user.home`** points at the app's container (`~/Library/Containers/<bundle id>/Data`), as on
+  the JVM, instead of the account's home.
+- **Signal handling**: the image runs without Substrate's signal handling, whose named semaphore
+  the App Sandbox denies. SIGINT, SIGTERM and SIGHUP still run the shutdown hooks and exit with
+  `128 + signal`, like the JVM. What does not work is your own `sun.misc.Signal.handle` for other
+  signals (SIGUSR1, ...).
 
-When at least one store format is configured, Nucleus registers additional Gradle tasks that:
+`sandboxing { keepNativeLibsInJars(...) }` does not apply to the native image, which is compiled
+from a single JAR; every native library is redirected to `Contents/Frameworks/`.
 
-1. Scan dependency JARs for `.dylib`, `.jnilib`, `.so`, and `.dll` files and extract them — into `Contents/Frameworks/` on macOS, and into `resources/` on Windows and Linux.
-2. Rewrite the JARs without those native entries to avoid duplicating them.
-3. Merge your `appResources` with the extracted libraries.
-4. Inject JVM arguments so `java.library.path`, `jna.library.path`, and `jna.boot.library.path` point at the signed extraction directory. JNA also receives `nounpack=true` and `nosys=true`.
-5. Sign each native binary in `Contents/Frameworks/` individually with `codesign` (macOS).
-6. Rewire Skiko and `icudtl.dat` to the same directory.
-
-The non-sandboxed pipeline keeps running in parallel, so `Dmg`, `Nsis`, and `Deb` are built unchanged.
-
-### AOT cache and sandboxing
-
-When generating an AOT cache for a sandboxed build, Nucleus strips `jspawnhelper`'s code signature during the training phase — macOS terminates sandboxed forked processes otherwise — and re-applies it with the runtime entitlements before packaging.
-
-### Windows AppX
-
-`AppX` runs at full trust and has the same system access as a regular Win32 app. It joins the sandboxed pipeline only because MSIX packaging forbids extracting DLLs to a temporary directory at runtime.
+<Callout title="Launch it from its bundle">
+A sandboxed app must run from its `.app`, as Finder, `open` and the Dock launch it. Started through
+a symlink to its binary, AppKit stops it at launch.
+</Callout>
 
 ## Configure macOS entitlements
 
-Nucleus ships default entitlements for both sandboxed and non-sandboxed builds.
+| Default entitlement | DMG, ZIP, Developer ID PKG | App Store PKG |
+|---|---|---|
+| `com.apple.security.cs.allow-jit` | yes | yes |
+| `com.apple.security.cs.allow-unsigned-executable-memory` | yes | yes |
+| `com.apple.security.cs.disable-library-validation` | yes | yes |
+| `com.apple.security.app-sandbox` | | yes |
+| `com.apple.security.network.client` | | yes |
+| `com.apple.security.files.user-selected.read-write` | | yes |
 
-Non-sandboxed builds (`Dmg`, `Zip`):
-
-```xml
-<key>com.apple.security.cs.allow-jit</key>                        <true/>
-<key>com.apple.security.cs.allow-unsigned-executable-memory</key> <true/>
-<key>com.apple.security.cs.disable-library-validation</key>       <true/>
-```
-
-Sandboxed builds (`Pkg`):
-
-```xml
-<key>com.apple.security.app-sandbox</key>                         <true/>
-<key>com.apple.security.cs.allow-jit</key>                        <true/>
-<key>com.apple.security.cs.allow-unsigned-executable-memory</key> <true/>
-<key>com.apple.security.cs.disable-library-validation</key>       <true/>
-<key>com.apple.security.network.client</key>                      <true/>
-<key>com.apple.security.files.user-selected.read-write</key>      <true/>
-```
-
-The runtime entitlements applied to the bundled JVM binaries are stricter: no network and no file access. Only your app code declares capabilities. Override either set per build:
+The runtime entitlements, applied to the bundled JVM binaries, drop network and file access. Override
+either file, and add the two provisioning profiles the Mac App Store requires:
 
 ```kotlin title="build.gradle.kts"
 macOS {
     entitlementsFile.set(project.file("packaging/entitlements.plist"))
     runtimeEntitlementsFile.set(project.file("packaging/runtime-entitlements.plist"))
-}
-```
-
-## Embed provisioning profiles
-
-Mac App Store submission requires provisioning profiles embedded at `Contents/embedded.provisionprofile`:
-
-```kotlin title="build.gradle.kts"
-macOS {
     provisioningProfile.set(project.file("packaging/MyApp.provisionprofile"))
     runtimeProvisioningProfile.set(project.file("packaging/MyApp_Runtime.provisionprofile"))
 }
@@ -108,48 +104,53 @@ macOS {
 
 ## Configure the Flatpak sandbox
 
-Flatpak permissions are declared through `finishArgs`:
-
 ```kotlin title="build.gradle.kts"
 linux {
     flatpak {
         finishArgs = listOf(
-            "--share=ipc",
-            "--socket=wayland",
-            "--socket=pulseaudio",
-            "--device=dri",
-            "--filesystem=home",
-            "--share=network",
+            "--share=ipc", "--socket=wayland", "--socket=pulseaudio",
+            "--device=dri", "--filesystem=home", "--share=network",
         )
     }
 }
 ```
 
-See [Linux targets](/docs/packaging/linux) for the remaining Flatpak options.
+See [Building for Linux](/docs/packaging/linux#build-a-flatpak-bundle) for the other
+Flatpak options.
 
-## Tasks
+## Detect the sandbox at runtime
 
-These tasks are registered only when a store format is requested.
+```kotlin
+import dev.nucleusframework.core.runtime.ExecutableRuntime
 
-| Task | Purpose |
-|------|---------|
-| `extractNativeLibsForSandboxing` | Extract `.dylib`, `.so`, and `.dll` files from dependency JARs. |
-| `stripNativeLibsFromJars` | Rewrite the JARs without their native entries. |
-| `prepareSandboxedAppResources` | Merge `appResources` with the extracted libraries. |
-| `createSandboxedDistributable` | Build the app image with the sandbox JVM arguments. |
-| `generateSandboxedAotCache` | Train the AOT cache inside the sandbox. |
+if (!ExecutableRuntime.isSandboxed()) {
+    // Register a launch agent, write outside the container, self-update, ...
+}
+```
 
-## Notes
+`isSandboxed()` returns `true` inside the macOS App Sandbox or a Flatpak. It follows the sandbox,
+not the installer format: a Developer ID PKG reports `false`, and so does an AppX, which runs as a
+full-trust Win32 process. Check `ExecutableRuntime.isAppX()` for the latter.
 
-<Callout type="warn">
-`appStore` is deprecated and ignored. `Pkg` is always treated as an App Store build: Nucleus applies the 3rd Party Mac Developer certificates and sandbox entitlements automatically.
-</Callout>
+<Accordions>
+<Accordion title="Under the hood">
 
-- A single `./gradlew packageReleaseDistributionForCurrentOS` builds both pipelines in CI. Sandboxed artifacts are written to `<format>-sandboxed/` subdirectories.
-- The sandboxed pipeline builds on the inside-out signing order used for universal macOS binaries. See [Code signing](/docs/packaging/code-signing).
+- The sandboxed pipeline extracts `.dylib`, `.jnilib`, `.so`, and `.dll` files from the dependency
+  JARs into `Contents/Frameworks/` (macOS) or the app's resources directory, replaces them with
+  markers, and rewrites `System.load(String)` and `Runtime.load(String)` to load the bundled copy.
+- It sets `java.library.path`, `jna.library.path`, `jna.boot.library.path`, `jna.nounpack=true`
+  and `jna.nosys=true`. The image lands in `app-sandboxed/` next to `app/`.
+- On macOS, `isSandboxed()` reads `APP_SANDBOX_CONTAINER_ID`.
+- A sandboxed GraalVM image is recognized at run time by `Contents/Resources/nucleus-sandbox-manifest.properties`;
+  its tasks are `stripGraalvmNativeLibsForSandboxing`, `extractGraalvmNativeLibsForSandboxing`,
+  `nativeImageCompileSandboxed` and `createSandboxedGraalvmNativeDistributable`, which lands in
+  `graalvm-app-sandboxed/`.
+
+</Accordion>
+</Accordions>
 
 ## What's next
 
-- [Code signing](/docs/packaging/code-signing) — sign and notarize macOS, Windows, and Linux builds.
-- [macOS targets](/docs/packaging/macos) — entitlements, provisioning profiles, and DMG layout.
-- [Linux targets](/docs/packaging/linux) — Flatpak, Snap, and AppImage configuration.
+- [Building for macOS](/docs/packaging/macos): PKG channels, entitlements, and provisioning profiles.
+- [Code signing](/docs/packaging/code-signing): certificates for each macOS channel.
+- [Executable type](/docs/lifecycle/executable-type): detect how the app was installed.

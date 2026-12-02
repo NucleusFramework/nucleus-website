@@ -1,0 +1,101 @@
+---
+title: Stylet et tactile
+description: Lisez les contacts d'écran tactile et de stylet, avec leur pression, depuis les pointer events Compose.
+---
+
+Les contacts d'écran tactile arrivent dans Compose sous forme de pointeurs de type
+`PointerType.Touch`, et un stylet de tablette sous forme de `PointerType.Stylus`, ou de
+`PointerType.Eraser` pour son extrémité gomme. Vous les lisez avec le même modifier `pointerInput`
+que la souris, sans rien ajouter en plus de `nucleus-application`.
+
+## Dessiner avec la pression
+
+```kotlin
+Modifier.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val change = awaitPointerEvent().changes.first()
+            if (change.type == PointerType.Touch || change.type == PointerType.Stylus) {
+                addPoint(change.position, change.pressure)
+                change.consume()
+            }
+        }
+    }
+}
+```
+
+Les détecteurs de gestes, `consume()` et le hit testing traitent ces contacts comme n'importe quel
+autre pointeur Compose.
+
+## Lire le type de pointeur
+
+`PointerInputChange.type` indique l'outil derrière chaque événement : un même handler peut
+dessiner avec la pointe du stylet et effacer avec l'autre extrémité.
+
+```kotlin
+Modifier.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val change = awaitPointerEvent().changes.first()
+            if (!change.pressed) continue
+            when (change.type) {
+                PointerType.Stylus -> addPoint(change.position, change.pressure)
+                PointerType.Eraser -> erase(change.position)
+                else -> Unit
+            }
+        }
+    }
+}
+```
+
+Un stylet posé sur la surface presse le bouton principal. Un stylet qui survole la surface à
+portée arrive en événements `Move`, sans bouton pressé. Compose n'envoie `Enter` et `Exit` que
+pour la souris : le survol d'un stylet n'en produit jamais.
+
+## Prise en charge par plateforme
+
+| Plateforme | Doigt | Stylet | Pression |
+| --- | --- | --- | --- |
+| Windows | `PointerType.Touch` | `PointerType.Stylus` / `Eraser` | Fournie si le digitaliseur la prend en charge |
+| Linux (Wayland et X11) | `PointerType.Touch` | `PointerType.Stylus` / `Eraser` | Toujours `1f` pour un doigt, non fournie pour un stylet |
+| macOS 27 et ultérieur | `PointerType.Touch` | `PointerType.Stylus` / `Eraser` | Toujours `1f` pour un doigt, non fournie pour un stylet |
+| macOS antérieur | Pas d'écran tactile | `PointerType.Stylus` / `Eraser` | Non fournie |
+
+- Traitez `pressure == 1f` comme « moyenne ou inconnue ». La plupart des écrans tactiles grand
+  public renvoient `1f`.
+- `PointerInputChange` ne porte ni inclinaison ni rotation du stylet.
+- Un doigt glissé sur la barre de titre déplace la fenêtre sous Windows, Linux et macOS. Sous Linux, un
+  doigt sur un bord de fenêtre la redimensionne.
+- Sous Linux, les écarts entre les valeurs de `uptimeMillis` suivent les instants où l'écran a
+  mesuré le contact, et non ceux où les événements ont atteint l'application : la vitesse et
+  l'inertie restent justes après une frame lente.
+
+## Tactile sous macOS
+
+Sous macOS 27 et ultérieur, le MacBook Pro avec écran PROLED XDR et un iPad utilisé comme écran
+Sidecar envoient les doigts comme pointeurs `PointerType.Touch`. Le multi-touch, le glissement au
+doigt, ainsi que le pincement et la rotation de Compose (`detectTransformGestures`) fonctionnent
+comme sous Windows. Vous n'ajoutez ni code ni clé `Info.plist`.
+
+AppKit ne remet les contacts qu'aux gesture recognizers. Nucleus en attache un à chaque fenêtre,
+ce qui désactive l'émulation souris d'AppKit pour cette fenêtre : sans lui, un tap devient un
+clic, un glissement un défilement, un appui long un clic droit, et un pincement un zoom plus une
+rotation. Pour garder l'émulation dans toutes les fenêtres, lancez la JVM avec
+`-Dnucleus.tao.directTouch=false`.
+
+- Le tactile et la souris ne se mélangent jamais. Un doigt qui se pose termine un pan ou une
+  rotation trackpad en cours. Tant qu'un doigt est posé, un mouvement du curseur est ignoré, et un
+  clic ou un défilement annule le contact.
+- Un contact annulé se relâche sans clic, ici comme sous Windows.
+- Un contact hors d'une popup native la ferme.
+- Les doigts posés sur deux fenêtres sont suivis en même temps.
+- Les panneaux de popup natifs et les enfants `NativeView` gardent l'émulation souris.
+- Couvert par des tests avec des contacts injectés, pas encore sur matériel : un doigt qui sort
+  de la fenêtre pendant un glissement, l'activation d'une fenêtre en arrière-plan par un contact,
+  et la bande de titre native avec les feux tricolores.
+
+## Et ensuite
+
+- [Gestes trackpad](/docs/input/trackpad-gestures) : pans, zoom par pincement et rotation.
+- [Linux et Wayland](/docs/windows/linux-wayland) : le comportement du compositeur sous Linux.
+- [Accessibilité](/docs/input/accessibility) : exposer votre UI aux lecteurs d'écran.
