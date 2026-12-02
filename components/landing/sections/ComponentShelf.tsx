@@ -6,8 +6,8 @@ interface ShippedComponent {
   api: string;
   pkg: string;
   name: Bi<string>;
-  /** Native engines this one composable replaces, one per platform. */
-  replaces: string[];
+  /** Native engine this one composable wraps on each platform. */
+  engines: string[];
   /** Docs path under /docs (locale prefix applied at render); no link while it is unset. */
   docs?: string;
   comingSoon?: boolean;
@@ -20,56 +20,56 @@ const COMPONENTS: ShippedComponent[] = [
     docs: 'media',
     pkg: 'dev.nucleusframework:nucleus.media-player',
     name: { en: 'Video player', fr: 'Lecteur vidéo' },
-    replaces: ['ExoPlayer', 'AVPlayer', '<video>', 'Media Foundation', 'GStreamer'],
+    engines: ['ExoPlayer', 'AVPlayer', '<video>', 'Media Foundation', 'GStreamer'],
   },
   {
     api: 'PdfReader(state)',
     docs: 'pdf',
     pkg: 'dev.nucleusframework:pdfium',
     name: { en: 'PDF reader', fr: 'Lecteur PDF' },
-    replaces: ['PdfRenderer', 'PDFKit', 'PDF.js', 'PDFBox'],
+    engines: ['PdfRenderer', 'PDFKit', 'PDF.js', 'PDFBox'],
   },
   {
     api: 'WebView(state)',
     docs: 'webview',
     pkg: 'dev.nucleusframework:nucleus.webview',
     name: { en: 'WebView', fr: 'WebView' },
-    replaces: ['WebView', 'WKWebView', 'iframe', 'WebView2'],
+    engines: ['WebView', 'WKWebView', 'iframe', 'WebView2'],
   },
   {
     api: 'ShareSheet.share { }',
     docs: 'os/share',
     pkg: 'dev.nucleusframework:nucleus.share',
     name: { en: 'Share sheet', fr: 'Feuille de partage' },
-    replaces: ['Sharesheet', 'UIActivityViewController', 'NSSharingServicePicker', 'Web Share API', 'Windows Share', 'XDG portal'],
+    engines: ['Sharesheet', 'UIActivityViewController', 'NSSharingServicePicker', 'Web Share API', 'Windows Share', 'XDG portal'],
   },
   {
     api: 'Geolocation.currentLocation()',
     docs: 'os/location',
     pkg: 'dev.nucleusframework:nucleus.location',
     name: { en: 'Location', fr: 'Localisation' },
-    replaces: ['LocationManager', 'Core Location', 'Geolocation API', 'WinRT Geolocator', 'GeoClue'],
+    engines: ['LocationManager', 'Core Location', 'Geolocation API', 'WinRT Geolocator', 'GeoClue'],
   },
   {
     api: 'SpeechRecognition.start { }',
     docs: 'os/speech-recognition',
     pkg: 'dev.nucleusframework:nucleus.speech-recognition',
     name: { en: 'Speech recognition', fr: 'Reconnaissance vocale' },
-    replaces: ['SpeechRecognizer', 'SFSpeechRecognizer', 'SAPI'],
+    engines: ['SpeechRecognizer', 'SFSpeechRecognizer', 'SAPI'],
   },
   {
     api: 'Authenticator.authenticate(prompt)',
     docs: 'os/authentication',
     pkg: 'dev.nucleusframework:nucleus.authentication',
     name: { en: 'Biometric authentication', fr: 'Authentification biométrique' },
-    replaces: ['BiometricPrompt', 'LAContext', 'Windows Hello', 'polkit'],
+    engines: ['BiometricPrompt', 'LAContext', 'Windows Hello', 'polkit'],
   },
   {
     api: 'NucleusWidget',
     docs: 'os/widgets',
     pkg: 'dev.nucleusframework:nucleus.widget-runtime',
     name: { en: 'Home-screen widgets', fr: 'Widgets d\'écran d\'accueil' },
-    replaces: ['RemoteViews (Android)', 'WidgetKit (iOS)', 'WidgetKit (macOS)', 'Windows Widgets'],
+    engines: ['RemoteViews (Android)', 'WidgetKit (iOS)', 'WidgetKit (macOS)', 'Windows Widgets'],
   },
 ];
 
@@ -103,9 +103,9 @@ export function ComponentShelf({ lang }: ComponentShelfProps) {
             </div>
 
             <div className="cmpts-replaces">
-              <span className="cmpts-replaces-label">{pick(componentsT.replaces, lang)}</span>
+              <span className="cmpts-replaces-label">{pick(componentsT.wraps, lang)}</span>
               <span className="cmpts-engines">
-                {c.replaces.map((e, i) => (
+                {c.engines.map((e, i) => (
                   <React.Fragment key={e}>
                     {i > 0 && <span className="cmpts-dot" aria-hidden="true">·</span>}
                     <span className="cmpts-engine">{e}</span>

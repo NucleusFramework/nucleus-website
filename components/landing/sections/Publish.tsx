@@ -16,7 +16,7 @@ type Mode = 'direct' | 'stores';
 export function Publish({ lang }: PublishProps) {
   const [mode, setMode] = React.useState<Mode>('direct');
 
-  // The nav's "Stores" link (#stores) opens the stores tab.
+  // A #stores link opens the stores tab; the nav's #publish lands on the default tab.
   React.useEffect(() => {
     const sync = () => {
       if (window.location.hash === '#stores') setMode('stores');

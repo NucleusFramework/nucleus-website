@@ -26,16 +26,16 @@ export function LandingPage({ lang = 'en', stars = null }: LandingPageProps) {
       <a className="skip-link" href="#content">{lang === 'fr' ? 'Aller au contenu' : 'Skip to content'}</a>
       <TopNav lang={lang} />
       <main id="content">
-      {/* What it is → who uses it → one core, native everywhere → what it adds to Compose Desktop, module by module → coding with an agent → proof → publishing. */}
+      {/* What it is → who uses it → one core, native everywhere → what it adds to Compose Desktop, module by module → packaging and publishing → coding with an agent → proof. */}
       <Hero lang={lang} stars={stars} />
       <Showcase lang={lang} />
       <Model lang={lang}>
         <ComponentShelf lang={lang} />
       </Model>
       <OsModules lang={lang} />
+      <Publish lang={lang} />
       <AgentsAI lang={lang} />
       <Perf lang={lang} />
-      <Publish lang={lang} />
       <Faq lang={lang} />
       <FinalCta lang={lang} />
       <Community lang={lang} />

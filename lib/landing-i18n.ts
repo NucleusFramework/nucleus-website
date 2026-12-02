@@ -17,8 +17,8 @@ export function isLang(v: unknown): v is Lang {
   return v === 'en' || v === 'fr';
 }
 
-/** Nucleus module count, from scripts/fetch-versions.mjs through next.config.mjs. */
-export const MODULE_COUNT = Number(process.env.NUCLEUS_MODULE_COUNT) || 40;
+/** Nucleus module count; same source as the "à la carte" stats so the page never disagrees with itself. */
+export const MODULE_COUNT = MODULE_STATS.total;
 
 // =====================================================================
 // TopNav
@@ -26,7 +26,7 @@ export const MODULE_COUNT = Number(process.env.NUCLEUS_MODULE_COUNT) || 40;
 export const navT = {
   docs: { en: 'Docs', fr: 'Docs' } as Bi<string>,
   nativeApis: { en: 'Native APIs', fr: 'APIs natives' } as Bi<string>,
-  stores: { en: 'Stores', fr: 'Stores' } as Bi<string>,
+  packaging: { en: 'Packaging', fr: 'Packaging' } as Bi<string>,
   download: { en: 'Download', fr: 'Télécharger' } as Bi<string>,
   changelog: { en: 'Changelog', fr: 'Changelog' } as Bi<string>,
   getStarted: { en: 'Install', fr: 'Installer' } as Bi<string>,
@@ -161,7 +161,7 @@ export const aiT = {
   copy: { en: 'Copy the prompt', fr: 'Copier le prompt' } as Bi<string>,
   copied: { en: 'Copied', fr: 'Copié' } as Bi<string>,
   docsTitle: { en: 'The docs in one file', fr: 'La doc en un fichier' } as Bi<string>,
-  docsBody: { en: 'llms.txt for the index, llms-full.txt for every page, and a migration skill the agent follows step by step.', fr: 'llms.txt pour l\'index, llms-full.txt pour toutes les pages, et un skill de migration que l\'agent suit étape par étape.' } as Bi<string>,
+  docsBody: { en: 'llms.txt for the index, llms-full.txt to search every page, and a migration skill the agent follows step by step.', fr: 'llms.txt pour l\'index, llms-full.txt pour chercher dans toutes les pages, et un skill de migration que l\'agent suit étape par étape.' } as Bi<string>,
   migrate: { en: 'Migrate with an agent', fr: 'Migrer avec un agent' } as Bi<string>,
   skill: { en: 'Migration skill', fr: 'Skill de migration' } as Bi<string>,
   cliTitle: { en: 'Commands an agent can run', fr: 'Des commandes qu\'un agent peut lancer' } as Bi<string>,
@@ -189,7 +189,7 @@ export const desktopCompareT = {
 export const componentsT = {
   title: { en: 'Also on Android, iOS and the web', fr: 'Aussi sur Android, iOS et le web' } as Bi,
   subtitle: { en: 'These components wrap each platform\'s own engine, listed under each one, with the same Kotlin API on every target.', fr: 'Ces composants s\'appuient sur le moteur propre à chaque plateforme, listé sous chacun, avec la même API Kotlin sur chaque cible.' } as Bi<string>,
-  replaces: { en: 'replaces', fr: 'remplace' } as Bi<string>,
+  wraps: { en: 'wraps', fr: 's\'appuie sur' } as Bi<string>,
   comingSoon: { en: 'Coming soon', fr: 'Prochainement' } as Bi<string>,
 };
 
@@ -349,12 +349,14 @@ export const perfT = {
   coldStart: { en: 'cold start', fr: 'démarrage à froid' } as Bi<string>,
   ram: { en: 'RAM at idle', fr: 'RAM au repos' } as Bi<string>,
   installer: { en: 'NSIS installer', fr: 'installeur NSIS' } as Bi<string>,
+  native: { en: 'GraalVM native image', fr: 'Image native GraalVM' } as Bi<string>,
+  jvm: { en: 'JDK 25 + AOT cache', fr: 'JDK 25 + cache AOT' } as Bi<string>,
   compare: { en: 'Compare the two runtimes', fr: 'Comparer les deux runtimes' } as Bi<string>,
   title: { en: 'What a Nucleus app costs at run time', fr: 'Ce que coûte une app Nucleus à l\'exécution' } as Bi,
-  subtitle: { en: 'A Hello World packaged as a GraalVM native image. A JDK with an AOT cache is also available when you need full reflection and plugins.', fr: 'Un Hello World empaqueté en image native GraalVM. Un JDK avec cache AOT reste disponible quand tu as besoin de la réflexion complète et de plugins.' } as Bi<string>,
+  subtitle: { en: 'The same Hello World on both runtimes. The native image starts fastest and weighs least; the JDK with an AOT cache keeps full reflection and plugins.', fr: 'Le même Hello World sur les deux runtimes. L\'image native démarre le plus vite et pèse le moins ; le JDK avec cache AOT garde la réflexion complète et les plugins.' } as Bi<string>,
   footnote: {
-    en: '* Cold start and RAM measured on Windows 11 with a Hello World build. Binary size is the NSIS installer with maximum compression.',
-    fr: '* Démarrage à froid et RAM mesurés sur Windows 11 avec un build Hello World. La taille du binaire correspond à l’installateur NSIS avec compression maximale.',
+    en: '* Hello World builds, measured on Windows 11. Installer size is NSIS with maximum compression. A real app adds its own code and libraries on top.',
+    fr: '* Builds Hello World, mesurés sous Windows 11. La taille de l’installeur correspond à NSIS avec compression maximale. Une vraie app ajoute son propre code et ses bibliothèques par-dessus.',
   } as Bi<string>,
 };
 
