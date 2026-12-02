@@ -19,6 +19,8 @@ import { PageFeedback } from '@/components/docs/PageFeedback';
 import { Callout } from 'fumadocs-ui/components/callout';
 import { lastUpdate } from '@/lib/doc-files';
 import { markdownUrl } from '@/lib/doc-urls';
+import { NewBadge } from '@/components/docs/NewBadge';
+import { isNewPage } from '@/lib/whats-new';
 import '@/styles/docs.css';
 
 interface Params {
@@ -112,7 +114,10 @@ export async function renderDocsPage(versionId: string, props: { params: Promise
       editOnGithub={editOnGithub}
       lastUpdate={lastUpdate(versionId, page.path)}
     >
-      <DocsTitle>{page.data.title}</DocsTitle>
+      <DocsTitle>
+        {page.data.title}
+        {latest && isNewPage(page.slugs) ? <NewBadge lang={lang} /> : null}
+      </DocsTitle>
       {page.data.description ? <DocsDescription>{page.data.description}</DocsDescription> : null}
       {latest ? (
         <PageActions lang={lang} markdownUrl={markdownUrl(lang, page.slugs)} />
@@ -123,10 +128,12 @@ export async function renderDocsPage(versionId: string, props: { params: Promise
         <MDX
           components={{
             ...defaultMdxComponents,
+            ...newHeadings(lang),
             a: makeDocLink(lang, baseUrl),
             Version: (p: { module: string }) => <Version {...p} lang={lang} />,
             ModuleRequirements: (p: { module: string }) => <ModuleRequirements {...p} lang={lang} />,
             ModuleCatalog: () => <ModuleCatalog lang={lang} />,
+            New: () => <NewBadge lang={lang} />,
             Card: (p: React.ComponentProps<typeof Card>) => <Card {...p} href={localizeHref(lang, baseUrl, p.href)} />,
           }}
         />
@@ -134,6 +141,24 @@ export async function renderDocsPage(versionId: string, props: { params: Promise
       </DocsBody>
     </DocsPage>
   );
+}
+
+// Headings marked `<New />` in the MDX arrive with `data-new` (see remarkNewHeadings in
+// source.config.ts); they render with the badge after their text.
+type HeadingProps = React.HTMLAttributes<HTMLHeadingElement> & { 'data-new'?: unknown };
+function newHeadings(lang: string) {
+  const wrap = (tag: 'h2' | 'h3' | 'h4') => {
+    const Base = defaultMdxComponents[tag] as React.FC<HeadingProps>;
+    return function NewAwareHeading({ 'data-new': isNew, children, ...rest }: HeadingProps) {
+      return (
+        <Base {...rest}>
+          {children}
+          {isNew !== undefined ? <NewBadge lang={lang} /> : null}
+        </Base>
+      );
+    };
+  };
+  return { h2: wrap('h2'), h3: wrap('h3'), h4: wrap('h4') };
 }
 
 // Archived versions stay readable; the banner points to the same page in the latest docs when it
@@ -189,12 +214,13 @@ async function DocsLayoutForVersion({
   params: Promise<{ lang: string }>;
   children: ReactNode;
 }) {
-  const { source, baseUrl } = getDocVersion(versionId);
+  const { source, baseUrl, latest } = getDocVersion(versionId);
   const { lang } = await params;
-  const tree =
+  const rawTree =
     (source.pageTree as Record<string, unknown>)[lang] ??
     (source.pageTree as Record<string, unknown>)['en'] ??
     source.pageTree;
+  const tree = latest ? markNewInTree(rawTree as TreeNode, lang, baseUrl) : rawTree;
   return (
     <DocsLayout
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -206,6 +232,63 @@ async function DocsLayoutForVersion({
       {children}
     </DocsLayout>
   );
+}
+
+// Adds the "New" badge to sidebar entries listed in lib/whats-new.ts. A folder that is new as a
+// whole carries the badge itself, and its pages don't repeat it.
+interface TreeNode {
+  type?: string;
+  name?: ReactNode;
+  url?: string;
+  index?: TreeNode;
+  children?: TreeNode[];
+  [key: string]: unknown;
+}
+
+function markNewInTree(node: TreeNode, lang: string, baseUrl: string): TreeNode {
+  const slugsOf = (url: string | undefined) => {
+    if (!url) return null;
+    let rest = url.startsWith(`/${lang}/`) ? url.slice(lang.length + 1) : url;
+    if (rest === baseUrl) return [];
+    if (!rest.startsWith(`${baseUrl}/`)) return null;
+    rest = rest.slice(baseUrl.length + 1);
+    return rest.split('/').filter(Boolean);
+  };
+  // A single keyed element with the badge drawn by CSS (::after, styles/docs.css). Fumadocs
+  // renders `[icon, name]`, so the name needs a key, and children lists inside the tree lose
+  // their static flag through the RSC payload, which warns and shifts the sidebar's useIds.
+  const badge = (name: ReactNode) => (
+    <span key="new" className="nucleus-new-entry" data-new-label={lang === 'fr' ? 'Nouveau' : 'New'}>
+      {name}
+    </span>
+  );
+  const pagesOf = (n: TreeNode): TreeNode[] =>
+    n.type === 'page' ? [n] : [...(n.index ? [n.index] : []), ...(n.children ?? []).flatMap(pagesOf)];
+  const allPagesNew = (n: TreeNode) => {
+    const pages = pagesOf(n);
+    return pages.length > 0 && pages.every((p) => {
+      const slugs = slugsOf(p.url);
+      return !!slugs && isNewPage(slugs);
+    });
+  };
+  const visit = (n: TreeNode, insideNew: boolean): TreeNode => {
+    if (n.type === 'page') {
+      const slugs = slugsOf(n.url);
+      return !insideNew && slugs && isNewPage(slugs) ? { ...n, name: badge(n.name) } : n;
+    }
+    if (n.type === 'folder' || Array.isArray(n.children)) {
+      const newFolder = !insideNew && n.type === 'folder' && allPagesNew(n);
+      const inside = insideNew || newFolder;
+      return {
+        ...n,
+        name: newFolder ? badge(n.name) : n.name,
+        index: n.index ? visit(n.index, inside) : n.index,
+        children: n.children?.map((c) => visit(c, inside)),
+      };
+    }
+    return n;
+  };
+  return visit(node, false);
 }
 
 export function docsStaticParams(versionId: string) {

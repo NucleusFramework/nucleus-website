@@ -66,6 +66,7 @@ function cleanBody(body) {
       text = text.replace(/^import\s+\{[^}]*\}\s+from\s+['"]fumadocs-ui[^'"]*['"];?\s*$/gm, '');
       text = text.replace(/<Callout[^>]*>\n?/g, '').replace(/<\/Callout>\n?/g, '');
       text = text.replace(/<Version[^>]*\/>\n?/g, '');
+      text = text.replace(/[ \t]*<New\s*\/>/g, '');
       text = text.replace(/<ModuleRequirements\s+module=["']([^"']+)["']\s*\/>/g, (_, names) => describeRequirements(names));
       text = text.replace(/<Tabs[^>]*>\n?/g, '').replace(/<\/Tabs>\n?/g, '');
       text = text.replace(/<Tab\s+value=["']([^"']+)["']>\n?/g, '\n**$1**\n\n');

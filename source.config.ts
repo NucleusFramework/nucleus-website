@@ -107,9 +107,45 @@ function visitIssueText(node: any) {
   node.children = next;
 }
 
+// `## Title <New />` marks a section new in the current major release. Runs before
+// fumadocs' remark-heading, so the marker never reaches the slug or the TOC: it is taken
+// out of the heading and left as a `data-new` attribute, which the docs renderer turns
+// into the badge (components/docs/versioned.tsx).
+function remarkNewHeadings() {
+  return (tree: any) => {
+    walk(tree, (n) => {
+      if (n.type !== 'heading' || !Array.isArray(n.children)) return;
+      const kept = n.children.filter((c: any) => !(c.type === 'mdxJsxTextElement' && c.name === 'New'));
+      if (kept.length === n.children.length) return;
+      const last = kept.at(-1);
+      if (last?.type === 'text') last.value = last.value.trimEnd();
+      // With a custom id, write the marker last (`## Title [#id] <New />`) so `[#id]` ends
+      // the heading once the marker is gone.
+      n.children = kept;
+      n.data ??= {};
+      n.data.hProperties ??= {};
+      n.data.hProperties['data-new'] = 'true';
+    });
+  };
+}
+
+const isRemarkStructure = (p: any) => (Array.isArray(p) ? p[0] : p)?.name === 'remarkStructure';
+
 export default defineConfig({
   mdxOptions: {
-    remarkPlugins: [remarkNucleusVersions, remarkGithubIssueLinks],
+    // Our plugins sit where fumadocs puts user plugins (before remark-structure, so search
+    // sees the substituted text), plus remarkNewHeadings first, ahead of remark-heading.
+    remarkPlugins: (defaults) => {
+      const at = defaults.findIndex(isRemarkStructure);
+      const i = at === -1 ? defaults.length : at;
+      return [
+        remarkNewHeadings,
+        ...defaults.slice(0, i),
+        remarkNucleusVersions,
+        remarkGithubIssueLinks,
+        ...defaults.slice(i),
+      ];
+    },
     rehypeCodeOptions: {
       themes: {
         light: 'github-light',
