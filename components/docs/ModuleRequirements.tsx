@@ -1,3 +1,4 @@
+import multiplatform from '@/lib/module-multiplatform.json';
 import requirements from '@/lib/module-requirements.json';
 
 type Level = 'required' | 'recommended' | 'no';
@@ -10,13 +11,17 @@ interface Requirement {
 }
 
 const DATA = requirements.modules as Record<string, Requirement>;
+const MULTIPLATFORM = multiplatform.modules as Record<string, string[]>;
 
 const TEXT = {
   en: {
     sep: ': ',
     plugin: 'Gradle plugin',
     windowRuntime: 'Window runtime',
+    pluginDesktop: 'Desktop Gradle plugin',
+    windowRuntimeDesktop: 'Desktop window runtime',
     level: { required: 'Required', recommended: 'Recommended', no: 'Not needed' },
+    desktopOnly: 'Desktop builds only: Android and iOS builds need neither.',
     pluginHint: {
       required: 'Only works in an app built and packaged by the Nucleus Gradle plugin.',
       recommended: 'Works without the plugin, but some features rely on what it injects at build time.',
@@ -32,7 +37,10 @@ const TEXT = {
     sep: '\u00a0: ',
     plugin: 'Plugin Gradle',
     windowRuntime: 'Window runtime',
+    pluginDesktop: 'Plugin Gradle desktop',
+    windowRuntimeDesktop: 'Window runtime desktop',
     level: { required: 'Requis', recommended: 'Recommandé', no: 'Non requis' },
+    desktopOnly: "Builds desktop uniquement : les builds Android et iOS n'en ont pas besoin.",
     pluginHint: {
       required: 'Ne fonctionne que dans une app construite et packagée par le plugin Gradle Nucleus.',
       recommended: "Fonctionne sans le plugin, mais certaines fonctions s'appuient sur ce qu'il injecte au build.",
@@ -47,7 +55,7 @@ const TEXT = {
 } as const;
 
 // Shows, under a module page's lede, whether each module needs the Nucleus Gradle plugin and
-// window-runtime. `module` takes one name or several separated by spaces. Data lives in
+// window-runtime. Both concern desktop builds only, so a multiplatform module's labels say "desktop". `module` takes one name or several separated by spaces. Data lives in
 // lib/module-requirements.json, shared with scripts/generate-llms.mjs.
 export function ModuleRequirements({ module, lang = 'en' }: { module: string; lang?: string }) {
   const l: Lang = lang === 'fr' ? 'fr' : 'en';
@@ -57,20 +65,23 @@ export function ModuleRequirements({ module, lang = 'en' }: { module: string; la
       {module.split(/\s+/).filter(Boolean).map((name) => {
         const req = DATA[name];
         if (!req) throw new Error(`ModuleRequirements: unknown module "${name}"`);
-        const pluginHint = req.note ? `${t.pluginHint[req.plugin]} ${req.note[l]}` : t.pluginHint[req.plugin];
+        // Only a module that also runs on mobile or the web needs to say these are desktop needs.
+        const multi = name in MULTIPLATFORM;
+        const scope = multi ? ` ${t.desktopOnly}` : '';
+        const pluginHint = `${t.pluginHint[req.plugin]}${req.note ? ` ${req.note[l]}` : ''}${scope}`;
         return (
           <div key={name} className="nucleus-req__row">
             <code className="nucleus-req__module">{name}</code>
             <span className={`nucleus-req__pill nucleus-req--${req.plugin}`} title={pluginHint}>
-              {t.plugin}
+              {multi ? t.pluginDesktop : t.plugin}
               {t.sep}
               <strong>{t.level[req.plugin]}</strong>
             </span>
             <span
               className={`nucleus-req__pill nucleus-req--${req.windowRuntime}`}
-              title={t.windowRuntimeHint[req.windowRuntime]}
+              title={`${t.windowRuntimeHint[req.windowRuntime]}${scope}`}
             >
-              {t.windowRuntime}
+              {multi ? t.windowRuntimeDesktop : t.windowRuntime}
               {t.sep}
               <strong>{t.level[req.windowRuntime]}</strong>
             </span>

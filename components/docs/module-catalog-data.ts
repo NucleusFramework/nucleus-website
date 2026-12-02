@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import multiplatform from '@/lib/module-multiplatform.json';
 import requirements from '@/lib/module-requirements.json';
 import { source } from '@/lib/source';
 
@@ -33,22 +34,11 @@ const DESKTOP_ONLY: Array<[RegExp, Platform[]]> = [
   [/^media-smoothstreaming$/, ['Linux']],
 ];
 
-// Kotlin Multiplatform modules: targets beyond the desktop, from each module's build.
+// Kotlin Multiplatform modules: targets beyond the desktop. widget-ios is iOS only, so it stays
+// out of the shared file, where every module also runs on the desktop.
 const MOBILE_WEB: Record<string, Platform[]> = {
-  share: ['Android', 'iOS', 'Web'],
-  location: ['Android', 'iOS', 'Web'],
-  authentication: ['Android', 'iOS'],
-  'speech-recognition': ['Android', 'iOS'],
-  'widget-runtime': ['Android', 'iOS'],
+  ...(multiplatform.modules as Record<string, Platform[]>),
   'widget-ios': ['iOS'],
-  'media-engine': ['Android', 'iOS', 'Web'],
-  'media-player': ['Android', 'iOS', 'Web'],
-  'audio-player': ['Android', 'iOS', 'Web'],
-  'media-hls': ['Android', 'iOS', 'Web'],
-  'media-dash': ['Android', 'Web'],
-  'media-smoothstreaming': ['Android', 'Web'],
-  'media-session': ['Android', 'iOS', 'Web'],
-  webview: ['Android', 'iOS', 'Web'],
 };
 
 // Pages documenting a multiplatform library without a <ModuleRequirements> block.

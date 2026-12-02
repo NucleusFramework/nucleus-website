@@ -16,6 +16,7 @@ const TEXT = {
     plugin: 'Gradle plugin required',
     pluginSoft: 'Gradle plugin recommended',
     window: 'Window runtime required',
+    onDesktop: ' on desktop',
   },
   fr: {
     search: 'Filtrer les modules',
@@ -27,6 +28,7 @@ const TEXT = {
     plugin: 'Plugin Gradle requis',
     pluginSoft: 'Plugin Gradle recommandé',
     window: 'Window runtime requis',
+    onDesktop: ' sur desktop',
   },
 } as const;
 
@@ -38,6 +40,9 @@ export function ModuleCatalogView({ entries, lang }: { entries: CatalogEntry[]; 
   const [query, setQuery] = React.useState('');
   const categories = React.useMemo(() => [...new Set(entries.map((e) => e.category))], [entries]);
 
+  // The Gradle plugin and window-runtime only concern desktop builds: hide their badges when
+  // the reader filters on Android, iOS or Web.
+  const desktopView = !platform || platform === 'macOS' || platform === 'Windows' || platform === 'Linux';
   const q = query.trim().toLowerCase();
   const shown = entries.filter(
     (e) =>
@@ -79,7 +84,10 @@ export function ModuleCatalogView({ entries, lang }: { entries: CatalogEntry[]; 
         <p className="mcat-none">{t.none}</p>
       ) : (
         <ul className="mcat-list">
-          {shown.map((e) => (
+          {shown.map((e) => {
+            // A page whose module also runs beyond the desktop says the needs are desktop ones.
+            const scope = e.platforms.some((p) => p === 'Android' || p === 'iOS' || p === 'Web') ? t.onDesktop : '';
+            return (
             <li key={e.url}>
               <a href={e.url} className="mcat-item">
                 <span className="mcat-title">{e.title}</span>
@@ -87,13 +95,14 @@ export function ModuleCatalogView({ entries, lang }: { entries: CatalogEntry[]; 
                 <span className="mcat-meta">
                   <span className="mcat-cat">{e.category}</span>
                   {e.platforms.map((p) => <span key={p} className="mcat-badge">{p}</span>)}
-                  {e.plugin === 'required' && <span className="mcat-need">{t.plugin}</span>}
-                  {e.plugin === 'recommended' && <span className="mcat-soft">{t.pluginSoft}</span>}
-                  {e.windowRuntime === 'required' && <span className="mcat-need">{t.window}</span>}
+                  {desktopView && e.plugin === 'required' && <span className="mcat-need">{t.plugin}{scope}</span>}
+                  {desktopView && e.plugin === 'recommended' && <span className="mcat-soft">{t.pluginSoft}{scope}</span>}
+                  {desktopView && e.windowRuntime === 'required' && <span className="mcat-need">{t.window}{scope}</span>}
                 </span>
               </a>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>

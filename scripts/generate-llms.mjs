@@ -36,6 +36,10 @@ function parseFrontmatter(raw) {
 const MODULE_REQUIREMENTS = JSON.parse(
   fs.readFileSync(path.join(process.cwd(), 'lib/module-requirements.json'), 'utf8'),
 ).modules;
+// Multiplatform modules: their requirements only concern the desktop builds.
+const MULTIPLATFORM = JSON.parse(
+  fs.readFileSync(path.join(process.cwd(), 'lib/module-multiplatform.json'), 'utf8'),
+).modules;
 const LEVEL_TEXT = { required: 'required', recommended: 'recommended', no: 'not needed' };
 function describeRequirements(names) {
   return names
@@ -45,7 +49,7 @@ function describeRequirements(names) {
       const req = MODULE_REQUIREMENTS[name];
       if (!req) throw new Error(`ModuleRequirements: unknown module "${name}"`);
       const note = req.note && req.plugin !== 'no' ? ` ${req.note.en}` : '';
-      return `> \`${name}\`: Gradle plugin ${LEVEL_TEXT[req.plugin]}, window runtime ${LEVEL_TEXT[req.windowRuntime]}.${note}`;
+      return `> \`${name}\`${MULTIPLATFORM[name] ? ' (desktop builds)' : ''}: Gradle plugin ${LEVEL_TEXT[req.plugin]}, window runtime ${LEVEL_TEXT[req.windowRuntime]}.${note}`;
     })
     .join('\n');
 }
