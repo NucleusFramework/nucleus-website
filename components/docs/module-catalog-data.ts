@@ -27,10 +27,10 @@ const DESKTOP_ONLY: Array<[RegExp, Platform[]]> = [
   [/-linux$|^flatpak$|^freedesktop-icons$/, ['Linux']],
   [/^widget-ios$/, []],
   [/^speech-recognition$|^widget-runtime$/, ['macOS', 'Windows']],
-  // No Linux engine yet; DASH plays natively on Windows only, Smooth Streaming on no desktop.
-  [/^media-(engine|player|hls|session)$|^audio-player$/, ['macOS', 'Windows']],
-  [/^media-dash$/, ['Windows']],
-  [/^media-smoothstreaming$/, []],
+  // The media modules cover all three (GStreamer on Linux), but AVFoundation plays no DASH and
+  // Smooth Streaming plays on Linux only among the desktop engines.
+  [/^media-dash$/, ['Windows', 'Linux']],
+  [/^media-smoothstreaming$/, ['Linux']],
 ];
 
 // Kotlin Multiplatform modules: targets beyond the desktop, from each module's build.

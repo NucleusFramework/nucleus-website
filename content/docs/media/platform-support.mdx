@@ -5,8 +5,8 @@ description: What each platform's engine does differently from the media player'
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-The same conformance scenarios run against every engine: on Windows, macOS, an Android phone, the
-iOS simulator and Chrome. Where an engine cannot follow a rule, the scenario reports a deviation
+The same conformance scenarios run against every engine: on Windows, macOS, Linux, an Android
+phone, the iOS simulator and Chrome. Where an engine cannot follow a rule, the scenario reports a deviation
 instead of hiding it. This page lists them.
 
 ## Engines
@@ -18,28 +18,28 @@ instead of hiding it. This page lists them.
 | Android | Media3 ExoPlayer | A `TextureView` |
 | iOS | AVFoundation (`AVPlayer`) | A Metal layer |
 | Web | `<video>`, hls.js, dash.js | A WebGL texture drawn by Compose (Compose 1.13+) |
-| Linux | — | Not supported yet: opening a media reports an error |
+| Linux | GStreamer (`playbin3`) | A DMA-BUF drawn by the GPU, no CPU copy (a software decoder's frames are uploaded) |
 
 ## Features by platform
 
-| Feature | Windows | macOS | iOS | Android | Web |
-| ------- | ------- | ----- | --- | ------- | --- |
-| Files: MP4, MP3, AAC, FLAC, WAV | ✓ | ✓ | ✓ | ✓ | ✓ |
-| HLS | ✓ | ✓ | ✓ | ✓ | ✓ |
-| DASH | ✓ | — | — | ✓ | ✓ |
-| Smooth Streaming | — | — | — | ✓ | ✓ |
-| Track selection | Audio only, see below | Variants cap, see below | Variants cap, see below | ✓ | ✓ |
-| Subtitles carried by a stream | — | ✓ | ✓ | ✓ | ✓ |
-| Timed metadata | — | HLS ID3 | HLS ID3 | ✓ | ✓ |
-| Key-frame seeks (`CLOSEST_SYNC`) | Exact instead | ✓ (files) | ✓ (files, iOS 16+) | ✓ | Firefox, Safari |
-| `preservesPitch` | Fixed behaviour | ✓ | ✓ | ✓ | ✓ |
-| `skipSilence` | — | — | — | ✓ | — |
-| Loudness and equalizer | ✓ | ✓ | ✓ | ✓ | ✓ (CORS) |
-| Stats | ✓ | ✓ | Frames estimated | ✓ | ✓ |
-| Thumbnails | ✓ | ✓ | ✓ | ✓ | Files only |
-| Offline: files and HLS | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Offline: DASH and Smooth Streaming | — | — | — | ✓ | — |
-| Picture-in-picture | — | — | ✓ | ✓ | — |
+| Feature | Windows | macOS | Linux | iOS | Android | Web |
+| ------- | ------- | ----- | ----- | --- | ------- | --- |
+| Files: MP4, MP3, AAC, FLAC, WAV | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| HLS | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| DASH | ✓ | — | ✓ | — | ✓ | ✓ |
+| Smooth Streaming | — | — | No seeks, see below | — | ✓ | ✓ |
+| Track selection | Audio only, see below | Variants cap, see below | ✓ | Variants cap, see below | ✓ | ✓ |
+| Subtitles carried by a stream | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Timed metadata | — | HLS ID3 | ✓ | HLS ID3 | ✓ | ✓ |
+| Key-frame seeks (`CLOSEST_SYNC`) | Exact instead | ✓ (files) | ✓ | ✓ (files, iOS 16+) | ✓ | Firefox, Safari |
+| `preservesPitch` | Fixed behaviour | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `skipSilence` | — | — | — | — | ✓ | — |
+| Loudness and equalizer | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (CORS) |
+| Stats | ✓ | ✓ | ✓ | Frames estimated | ✓ | ✓ |
+| Thumbnails | ✓ | ✓ | ✓ | ✓ | ✓ | Files only |
+| Offline: files and HLS | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Offline: DASH and Smooth Streaming | — | — | — | — | ✓ | — |
+| Picture-in-picture | — | — | — | ✓ | ✓ | — |
 
 ## Windows: Media Foundation
 
@@ -82,6 +82,21 @@ instead of hiding it. This page lists them.
 - **iOS stats estimate the frames shown.** `AVPlayerLayer` counts none: they come from the media
   played at the track's frame rate. Dropped frames and the buffer are measured.
 - **Timed metadata is HLS ID3 only**, the DASH events having no engine on Apple platforms.
+- **No silence skipping.**
+
+## Linux: GStreamer
+
+- **Smooth Streaming plays, without seeks.** GStreamer answers a seek in a Smooth Streaming
+  stream with a gap to the end instead of its fragments: no frame shows after a seek. Playback
+  from the start, the end and errors follow the contract.
+- **A chosen audio language is heard once the buffered audio has played.** It is reported
+  selected at once; GStreamer's adaptive demuxer switches renditions at its output, after the
+  audio it already downloaded at the previous one.
+- **Key-frame seeks**: in MP4 and QuickTime files Nucleus reads the key frames from the file's
+  index and seeks exactly to the closest one (GStreamer's own key-unit seek lands on the one
+  before); other sources use GStreamer's key-unit seek.
+- **Formats are the system's plugins.** WMV plays with `gstreamer1.0-libav`; without a decoder for
+  a codec, opening reports a codec error.
 - **No silence skipping.**
 
 <Callout type="info" title="How it is checked">

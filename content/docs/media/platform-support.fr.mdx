@@ -5,8 +5,8 @@ description: Ce que le moteur de chaque plateforme fait différemment du contrat
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-Les mêmes scénarios de conformité tournent contre chaque moteur : sous Windows, macOS, sur un
-téléphone Android, le simulateur iOS et Chrome. Quand un moteur ne peut pas suivre une règle, le
+Les mêmes scénarios de conformité tournent contre chaque moteur : sous Windows, macOS, Linux, sur
+un téléphone Android, le simulateur iOS et Chrome. Quand un moteur ne peut pas suivre une règle, le
 scénario signale un écart au lieu de le cacher. Cette page les liste.
 
 ## Moteurs
@@ -18,28 +18,28 @@ scénario signale un écart au lieu de le cacher. Cette page les liste.
 | Android | Media3 ExoPlayer | Une `TextureView` |
 | iOS | AVFoundation (`AVPlayer`) | Une couche Metal |
 | Web | `<video>`, hls.js, dash.js | Une texture WebGL dessinée par Compose (Compose 1.13+) |
-| Linux | — | Pas encore pris en charge : ouvrir un média signale une erreur |
+| Linux | GStreamer (`playbin3`) | Un DMA-BUF dessiné par le GPU, sans copie CPU (les images d'un décodeur logiciel sont envoyées au GPU) |
 
 ## Fonctions par plateforme
 
-| Fonction | Windows | macOS | iOS | Android | Web |
-| -------- | ------- | ----- | --- | ------- | --- |
-| Fichiers : MP4, MP3, AAC, FLAC, WAV | ✓ | ✓ | ✓ | ✓ | ✓ |
-| HLS | ✓ | ✓ | ✓ | ✓ | ✓ |
-| DASH | ✓ | — | — | ✓ | ✓ |
-| Smooth Streaming | — | — | — | ✓ | ✓ |
-| Choix des pistes | Audio seulement, voir plus bas | Plafond des variantes, voir plus bas | Plafond des variantes, voir plus bas | ✓ | ✓ |
-| Sous-titres portés par un flux | — | ✓ | ✓ | ✓ | ✓ |
-| Métadonnées temporelles | — | ID3 HLS | ID3 HLS | ✓ | ✓ |
-| Seeks sur image clé (`CLOSEST_SYNC`) | Exact à la place | ✓ (fichiers) | ✓ (fichiers, iOS 16+) | ✓ | Firefox, Safari |
-| `preservesPitch` | Comportement fixe | ✓ | ✓ | ✓ | ✓ |
-| `skipSilence` | — | — | — | ✓ | — |
-| Loudness et égaliseur | ✓ | ✓ | ✓ | ✓ | ✓ (CORS) |
-| Statistiques | ✓ | ✓ | Images estimées | ✓ | ✓ |
-| Miniatures | ✓ | ✓ | ✓ | ✓ | Fichiers seulement |
-| Hors ligne : fichiers et HLS | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Hors ligne : DASH et Smooth Streaming | — | — | — | ✓ | — |
-| Picture-in-picture | — | — | ✓ | ✓ | — |
+| Fonction | Windows | macOS | Linux | iOS | Android | Web |
+| -------- | ------- | ----- | ----- | --- | ------- | --- |
+| Fichiers : MP4, MP3, AAC, FLAC, WAV | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| HLS | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| DASH | ✓ | — | ✓ | — | ✓ | ✓ |
+| Smooth Streaming | — | — | Sans seeks, voir plus bas | — | ✓ | ✓ |
+| Choix des pistes | Audio seulement, voir plus bas | Plafond des variantes, voir plus bas | ✓ | Plafond des variantes, voir plus bas | ✓ | ✓ |
+| Sous-titres portés par un flux | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Métadonnées temporelles | — | ID3 HLS | ✓ | ID3 HLS | ✓ | ✓ |
+| Seeks sur image clé (`CLOSEST_SYNC`) | Exact à la place | ✓ (fichiers) | ✓ | ✓ (fichiers, iOS 16+) | ✓ | Firefox, Safari |
+| `preservesPitch` | Comportement fixe | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `skipSilence` | — | — | — | — | ✓ | — |
+| Loudness et égaliseur | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (CORS) |
+| Statistiques | ✓ | ✓ | ✓ | Images estimées | ✓ | ✓ |
+| Miniatures | ✓ | ✓ | ✓ | ✓ | ✓ | Fichiers seulement |
+| Hors ligne : fichiers et HLS | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Hors ligne : DASH et Smooth Streaming | — | — | — | — | ✓ | — |
+| Picture-in-picture | — | — | — | ✓ | ✓ | — |
 
 ## Windows : Media Foundation
 
@@ -87,6 +87,21 @@ scénario signale un écart au lieu de le cacher. Cette page les liste.
   viennent du média lu, à la cadence de la piste. Les images perdues et le tampon sont mesurés.
 - **Les métadonnées temporelles se limitent à l'ID3 HLS**, les événements DASH n'ayant pas de
   moteur sur les plateformes Apple.
+- **Pas de saut des silences.**
+
+## Linux : GStreamer
+
+- **Smooth Streaming se lit, sans seeks.** GStreamer répond à un seek dans un flux Smooth Streaming
+  par un vide jusqu'à la fin au lieu de ses fragments : aucune image n'apparaît après un seek. La
+  lecture depuis le début, la fin et les erreurs suivent le contrat.
+- **Une langue audio choisie s'entend une fois l'audio en mémoire joué.** Elle est signalée
+  sélectionnée tout de suite ; le démultiplexeur adaptatif de GStreamer change de rendu à sa
+  sortie, après l'audio déjà téléchargé dans le précédent.
+- **Seeks sur image clé** : dans les fichiers MP4 et QuickTime, Nucleus lit les images clés dans
+  l'index du fichier et cherche exactement la plus proche (le seek par image clé de GStreamer
+  tombe sur la précédente) ; les autres sources utilisent celui de GStreamer.
+- **Les formats sont les plugins du système.** Le WMV se lit avec `gstreamer1.0-libav` ; sans
+  décodeur pour un codec, l'ouverture signale une erreur de codec.
 - **Pas de saut des silences.**
 
 <Callout type="info" title="Comment c'est vérifié">
