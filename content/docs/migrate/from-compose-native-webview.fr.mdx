@@ -1,0 +1,385 @@
+---
+title: Migrer depuis ComposeNativeWebview
+description: Portez une application de la bibliothèque ComposeNativeWebview vers le module webview de Nucleus. Changez les coordonnées Maven, lancez la WebView desktop dans une fenêtre Nucleus et passez en revue les quelques changements d'API et de comportement.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Portez une application de la bibliothèque ComposeNativeWebview (`composewebview`) vers le
+[module `webview`](/docs/webview) de Nucleus. Depuis la 1.0.x, il suffit de changer la dépendance :
+le package reste `dev.nucleusframework.webview`, et `WebView`, `WebViewState`, `WebViewNavigator`,
+les réglages, le gestionnaire de cookies et le pont JS gardent leurs signatures. Depuis les builds
+1.0.0-alpha / beta (`io.github.kdroidfilter`, le backend Wry), les imports changent aussi et la
+WebView desktop passe dans une fenêtre Nucleus.
+
+<Callout type="info" title="ComposeNativeWebview n'est pas abandonné">
+Son code a déménagé dans le dépôt Nucleus. Les corrections et les nouvelles fonctions de la WebView
+arrivent dans Nucleus, dans le module `webview`, sous la version de Nucleus.
+</Callout>
+
+## Pourquoi le code a déménagé
+
+ComposeNativeWebview 1.0.x dépendait déjà de Nucleus : sa WebView desktop est une `NativeView` du
+runtime de fenêtres Nucleus (`decorated-window-tao`, plus `core-runtime`). Chaque version de Nucleus
+demandait une version de la WebView assortie, publiée depuis un second dépôt avec sa propre CI.
+
+Dans le dépôt Nucleus, la WebView, le runtime de fenêtres dans lequel elle s'intègre, le packaging
+et les autres modules sont construits, testés et publiés ensemble :
+
+- **Une seule version.** `nucleus.webview` correspond toujours au `window-runtime` et au
+  `nucleus-application` que vous utilisez. Une modification de `NativeView` qui casserait la
+  WebView échoue dans la même pull request.
+- **Un seul pipeline de CI.** Il compile les natifs de la WebView pour chaque plateforme (WebView2
+  sous Windows x64 et ARM64, WKWebView sous macOS, WebKitGTK sous Linux x64 et aarch64) et publie
+  toutes les cibles (JVM, Android, iOS, Wasm) dans la même release.
+- **Les mêmes règles que le reste de Nucleus** : JNI uniquement, `java.util.logging` sur desktop,
+  métadonnées GraalVM dans le JAR, API publique vérifiée pour la compatibilité binaire.
+
+La WebView devient ainsi bien plus simple à maintenir : un seul code, une seule release, et ceux qui
+modifient le runtime de fenêtres voient ce que cela change pour la WebView.
+
+## Les nouveautés
+
+L'API commune est celle de la 1.0.3. Derrière, les backends desktop ont été réécrits selon des
+règles trouvées par une suite de torture : chaque scénario lance une vraie `nucleusApplication` avec
+les vrais moteurs, la pilote depuis d'autres threads et avec de vraies entrées (messages postés à la
+fenêtre sous Windows, `NSEvent` sous macOS, périphérique uinput sous Linux), et vérifie le résultat
+auprès de la page, du moteur ou de l'OS. Ce que ComposeNativeWebview 1.0.3 ne faisait pas :
+
+- **Plusieurs WebViews dans une fenêtre sous Windows.** L'ancien backend créait une cible
+  DirectComposition par vue, alors qu'une fenêtre n'en accepte qu'une : toutes les WebViews après la
+  première échouaient. Les vues partagent désormais une cible par fenêtre.
+- **Les erreurs de chargement sur desktop.** `state.errorsForCurrentRequest` restait vide sur tous
+  les backends desktop
+  ([ComposeNativeWebview#69](https://github.com/NucleusFramework/ComposeNativeWebview/issues/69)).
+  macOS et Linux y signalent maintenant les échecs du cadre principal, et une WebView2 impossible à
+  créer y arrive aussi au lieu de laisser l'état sur `Initializing` pour toujours.
+- **Les raccourcis d'édition.** ⌘X / ⌘C / ⌘V / ⌘A / ⌘Z / ⇧⌘Z fonctionnent dans la page sous macOS au
+  lieu de biper ([#68](https://github.com/NucleusFramework/ComposeNativeWebview/issues/68)), et
+  Ctrl+Z / Ctrl+Maj+Z / Ctrl+Y annulent et rétablissent sous Linux, où WebKitGTK n'associe aucune
+  touche d'annulation.
+- **Linux sous X11.** La page s'affiche au lieu d'un rendu noir
+  ([#72](https://github.com/NucleusFramework/ComposeNativeWebview/issues/72)), et le clic droit
+  ouvre le menu de WebKit sans faire tomber l'application
+  ([#45](https://github.com/NucleusFramework/ComposeNativeWebview/issues/45)).
+- **Le pont JS survit aux changements de `location.hash`**
+  ([#42](https://github.com/NucleusFramework/ComposeNativeWebview/issues/42)).
+- **Le texte revient intact.** Les chaînes traversent JNI en UTF-16 : les emoji et les autres
+  caractères hors du BMP, ainsi que U+0000, reviennent de `evaluateJavaScript`, du pont et des
+  cookies tels qu'ils ont été envoyés. Les anciens backends utilisaient l'UTF-8 modifié et, sous
+  Linux, échappaient chaque octet non ASCII des résultats de script et des valeurs de cookie.
+- **Des profils qui persistent là où il faut.** Sous Linux, les vues d'un même répertoire de données
+  partagent un seul pot de cookies, conservé sur disque dans `$XDG_DATA_HOME/<appId>/webkitgtk` ;
+  l'ancien backend donnait à chaque vue un contexte jetable. Sous Windows, le profil par défaut est
+  `%LOCALAPPDATA%\<appId>\WebView2` au lieu d'un dossier à côté de `java.exe` (ou dans Program Files
+  une fois installé). Sous macOS 14+, `dataDirectory` choisit un magasin de données web à part ; il
+  était ignoré.
+- **Les pages gardent leur propre fond.** macOS et Linux n'injectent plus
+  `background-color: #fff !important` dans chaque page.
+- **Le HTML volumineux.** Sous Windows, `loadHtml` charge des pages au-delà de la limite de 2 Mio des
+  URL de Chromium.
+- **La robustesse.** Un gestionnaire du pont JS qui lève une exception est journalisé au lieu de
+  fermer l'application. Un backend impossible à créer laisse une WebView vide au lieu de lever une
+  exception dans la composition. Une WebView déplacée sous un autre parent, ou recréée par une liste
+  à clés, obtient un backend vivant au lieu de celui que son ancienne composition venait de détruire.
+  Les appels venant de n'importe quel thread sont transmis au thread du moteur (ils échouaient en
+  silence ou entraient en concurrence), et chaque appel de script, de cookie ou de capture reçoit
+  exactement une réponse, y compris quand la vue disparaît.
+- **La cible web, reconstruite.** L'iframe est composée avec le `HtmlElementView` de Compose : elle
+  est placée et découpée comme n'importe quel composable (l'ancienne surcouche était positionnée à la
+  main sur `document.body`, en `z-index: 1000`, et recouvrait l'interface une fois défilée), Tab fait
+  entrer et sortir le focus d'une page de même origine, une URL chargée après du HTML s'affiche, et
+  `wasmJSWebSettings.backgroundColor` donne une couleur CSS valide.
+- **`captureImageBitmapOrNull()`** sur desktop décode une capture en `ImageBitmap` Compose via
+  Skia, sans AWT.
+
+Android et iOS gardent l'implémentation de la 1.0.3 ; seule la gestion des exceptions du pont y a
+changé.
+
+## Pas besoin de tout le framework
+
+Nucleus est modulaire : `nucleus.webview` est un artefact à part, et une seule cible demande le reste
+de Nucleus.
+
+- **Android, iOS et le web** : la WebView est une bibliothèque comme une autre. Elle ne dépend que de
+  Compose, kotlinx.coroutines et kotlinx.serialization : pas d'application, de plugin ni de fenêtre
+  Nucleus.
+- **Le desktop** est l'exception : la WebView ne s'affiche que dans une fenêtre Nucleus
+  (`nucleusApplication`). La page est une vue native (WebView2, WKWebView, WebKitGTK) que le runtime
+  de fenêtres Nucleus intègre comme `NativeView` : Compose la place, la découpe, lui transmet les
+  entrées et dessine par-dessus (le slot `content` de `WebView`). Hors d'une fenêtre Nucleus, rien
+  ne l'accueille et la WebView reste une boîte vide.
+
+  Le premier backend desktop de ComposeNativeWebview le faisait sur AWT, le backend des fenêtres de
+  Compose Desktop : une WebView Wry en Rust, appelée via UniFFI et JNA, attachée comme enfant d'un
+  canvas AWT lourd dans un `SwingPanel`. Compose ne pouvait pas dessiner par-dessus, ses bornes
+  étaient poussées par un timer Swing de 16 ms, un autre timer pompait les messages Windows, et le
+  focus était transmis à la main au clic. Chacun de ces hacks coûtait en performances et le tout
+  était trop lourd à maintenir seul : c'est pourquoi la 1.0.0 était déjà passée au runtime de
+  fenêtres Nucleus, conçu pour ce genre d'intégration.
+
+## Avant de commencer
+
+- Repérez votre version. `dev.nucleusframework:composewebview` 1.0.0 à 1.0.3 est la ligne Nucleus
+  (même package). `io.github.kdroidfilter:composewebview` 1.0.0-alpha-01 à 1.0.0-beta-02 est la
+  ligne Wry (package `io.github.kdroidfilter.webview`).
+- Utilisez Compose Multiplatform 1.13 ou plus récent et le JDK 17 ou plus récent, comme l'exige
+  Nucleus 3.0. Sous Android, `minSdk` reste à 21.
+- Votre application passe à Nucleus 3.0 en même temps. La 1.0.x tournait sur Nucleus 2.5 avec
+  `nucleusApplication(backend = NucleusBackend.Tao)` et `decorated-window-tao` : lisez
+  [Migrer depuis Nucleus 2.x](/docs/migrate/from-2.x). Une application de la ligne Wry tourne dans
+  une `Window` Compose Desktop : lisez
+  [Migrer depuis JetBrains Compose Desktop](/docs/migrate/from-jb-compose).
+
+## Remplacer la dépendance
+
+| ComposeNativeWebview | Nucleus |
+| --- | --- |
+| `dev.nucleusframework:composewebview` (1.0.x) | `dev.nucleusframework:nucleus.webview` |
+| `io.github.kdroidfilter:composewebview` (alpha / beta) | `dev.nucleusframework:nucleus.webview` |
+| `io.github.kdroidfilter:wrywebview` (alpha / beta, apporté par `composewebview`) | Supprimé : plus de Wry, d'UniFFI ni de JNA |
+| `dev.nucleusframework:nucleus.decorated-window-tao` (2.5, apporté par `composewebview` 1.0.x) | `dev.nucleusframework:nucleus.window-runtime`, apporté par `nucleus.webview` sur la JVM |
+
+```diff title="build.gradle.kts"
+ kotlin {
+     sourceSets {
+         commonMain.dependencies {
+-            implementation("dev.nucleusframework:composewebview:1.0.3")
++            implementation("dev.nucleusframework:nucleus.webview:<version>")
+         }
+         jvmMain.dependencies {
+-            implementation("dev.nucleusframework:nucleus.nucleus-application:2.5.5")
++            // nucleusApplication et les fenêtres Nucleus où s'affiche la WebView desktop
++            implementation("dev.nucleusframework:nucleus.nucleus-application:<version>")
+         }
+     }
+ }
+```
+
+`<version>` est la version de Nucleus, 3.0.0 ou plus. L'artefact couvre les mêmes cibles qu'avant :
+JVM desktop, Android, iOS (`iosArm64`, `iosSimulatorArm64`) et Wasm (`wasmJs`). Ses natifs
+(`nucleus_webview` pour chaque plateforme, plus `WebView2Loader.dll` sous Windows) sont dans le JAR
+JVM.
+
+## Remplacer les imports
+
+Depuis la 1.0.x, rien ne change : le package est toujours `dev.nucleusframework.webview`. Depuis la
+ligne Wry, remplacez la racine :
+
+| ComposeNativeWebview | Nucleus |
+| --- | --- |
+| `io.github.kdroidfilter.webview.web.*` (`WebView`, `WebViewState`, `WebViewNavigator`, `LoadingState`, `WebContent`, …) | `dev.nucleusframework.webview.web.*` |
+| `io.github.kdroidfilter.webview.jsbridge.*` | `dev.nucleusframework.webview.jsbridge.*` |
+| `io.github.kdroidfilter.webview.cookie.*` | `dev.nucleusframework.webview.cookie.*` |
+| `io.github.kdroidfilter.webview.setting.*` | `dev.nucleusframework.webview.setting.*` |
+| `io.github.kdroidfilter.webview.request.*` | `dev.nucleusframework.webview.request.*` |
+| `io.github.kdroidfilter.webview.util.*` (`KLogger`, `KLogSeverity`) | `dev.nucleusframework.webview.util.*` |
+| `io.github.kdroidfilter.webview.wry.*` (`WryWebViewPanel`) | Supprimé |
+
+```bash
+grep -rl 'io.github.kdroidfilter.webview' --include='*.kt' src \
+  | xargs sed -i 's/io\.github\.kdroidfilter\.webview/dev.nucleusframework.webview/g'
+```
+
+Sous macOS, écrivez `sed -i ''`.
+
+## Porter le code
+
+### Desktop : lancer sous nucleusApplication
+
+Depuis la 1.0.x, retirez l'argument `backend` : `nucleusApplication` n'a plus que le runtime Tao.
+
+```diff
+ import dev.nucleusframework.application.DecoratedWindow
+-import dev.nucleusframework.application.NucleusBackend
+ import dev.nucleusframework.application.nucleusApplication
+
+-fun main() = nucleusApplication(backend = NucleusBackend.Tao) {
++fun main(args: Array<String>) = nucleusApplication(args) {
+     DecoratedWindow(onCloseRequest = ::exitApplication, title = "Navigateur") {
+         Browser("https://example.com")
+     }
+ }
+```
+
+Depuis la ligne Wry, remplacez de la même façon `application` et `Window` de Compose Desktop :
+
+```diff
+-import androidx.compose.ui.window.Window
+-import androidx.compose.ui.window.application
++import dev.nucleusframework.application.Window
++import dev.nucleusframework.application.nucleusApplication
+
+-fun main() = application {
++fun main(args: Array<String>) = nucleusApplication(args) {
+     Window(onCloseRequest = ::exitApplication, title = "Navigateur") {
+         Browser("https://example.com")
+     }
+ }
+```
+
+Le reste du passage de l'application (plugin Gradle, boîtes de dialogue, tray) est décrit dans
+[Migrer depuis JetBrains Compose Desktop](/docs/migrate/from-jb-compose). L'option
+`--enable-native-access=ALL-UNNAMED` que demandait le JNA de Wry venait de ce backend ; vérifiez si
+vos autres bibliothèques en ont encore besoin avant de la retirer.
+
+### État, navigateur et contenu
+
+Rien ne change. Le même code compile avec `nucleus.webview` :
+
+```kotlin
+import dev.nucleusframework.webview.web.WebView
+import dev.nucleusframework.webview.web.rememberWebViewNavigator
+import dev.nucleusframework.webview.web.rememberWebViewState
+
+@Composable
+fun Browser(url: String) {
+    val state = rememberWebViewState(url) {
+        customUserAgentString = "MyApp/1.0"
+    }
+    val navigator = rememberWebViewNavigator()
+
+    Column(Modifier.fillMaxSize()) {
+        Row {
+            Button(onClick = { navigator.navigateBack() }, enabled = navigator.canGoBack) { Text("Retour") }
+            Button(onClick = { navigator.reload() }) { Text("Recharger") }
+            Button(onClick = { navigator.loadHtml("<h1>Bonjour</h1>") }) { Text("HTML") }
+        }
+        WebView(state, Modifier.weight(1f), navigator) {
+            // Du Compose dessiné par-dessus la page : barre de chargement, dialogue…
+            if (state.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
+}
+```
+
+### Correspondance des API
+
+| Domaine | ComposeNativeWebview 1.0.x | Nucleus |
+| --- | --- | --- |
+| Composable | `WebView(state, modifier, navigator, webViewJsBridge, onCreated, onDispose, content)` | Identique |
+| État | `rememberWebViewState(url, headers) { settings }`, `rememberWebViewStateWithHTMLData`, `rememberWebViewStateWithHTMLFile` | Identique |
+| État observable | `isLoading`, `loadingState`, `lastLoadedUrl`, `pageTitle`, `errorsForCurrentRequest` | Identique ; `errorsForCurrentRequest` est désormais rempli sur desktop macOS et Linux |
+| Navigateur | `rememberWebViewNavigator(requestInterceptor)`, `loadUrl(url, headers)`, `loadHtml`, `loadHtmlFile`, `navigateBack`, `navigateForward`, `reload`, `stopLoading`, `canGoBack`, `canGoForward` | Identique |
+| JavaScript | `navigator.evaluateJavaScript(script) { result -> }` | Identique |
+| Pont JS | `rememberWebViewJsBridge(navigator)`, `WebViewJsBridge(navigator, jsBridgeName)`, `IJsMessageHandler`, `JsMessage`, `processParams`, `dataToJsonString` | Identique ; un gestionnaire qui lève une exception est journalisé et son appel abandonné |
+| Cookies | `state.cookieManager.setCookie(url, Cookie(…))`, `getCookies`, `removeCookies`, `removeAllCookies` | Identique |
+| Réglages | `WebSettings` (`isJavaScriptEnabled`, `customUserAgentString`, `zoomLevel`, `backgroundColor`, `logSeverity`, …), `androidWebSettings`, `desktopWebSettings`, `iOSWebSettings`, `wasmJSWebSettings` | Mêmes champs, mêmes valeurs par défaut |
+| Interception | `RequestInterceptor`, `WebRequest`, `WebRequestInterceptResult.Allow` / `Reject` / `Modify` | Identique |
+| Moteur personnalisé | `LocalWebViewFactory`, `WebViewFactoryParam`, `defaultWebViewFactory`, `NativeWebView` | Identique |
+| Capture | `IWebView.captureScreenshotOrNull()` (octets) | Identique, plus `captureImageBitmapOrNull()` sur desktop |
+| Libération | Sortir de la composition ; `onDispose(nativeWebView)` | Identique : il n'y a pas de `dispose()` à appeler |
+
+Quelques cas courants, qui compilent tels quels depuis la 1.0.x :
+
+```kotlin
+// Pont JS : la page appelle window.kmpJsBridge.callNative("echo", params, callback)
+val bridge = rememberWebViewJsBridge(navigator)
+LaunchedEffect(bridge) {
+    bridge.register(object : IJsMessageHandler {
+        override fun methodName() = "echo"
+        override fun handle(message: JsMessage, navigator: WebViewNavigator?, callback: (String) -> Unit) {
+            callback(message.params)
+        }
+    })
+}
+WebView(state, navigator = navigator, webViewJsBridge = bridge)
+
+// Cookies
+scope.launch {
+    state.cookieManager.setCookie("https://example.com", Cookie(name = "session", value = "abc"))
+    val cookies = state.cookieManager.getCookies("https://example.com")
+}
+
+// Réglages desktop
+val state = rememberWebViewState(url) {
+    desktopWebSettings.dataDirectory = "/chemin/vers/profil"
+    desktopWebSettings.enableDevtools = true
+}
+
+// Erreurs de la requête en cours
+state.errorsForCurrentRequest.firstOrNull()?.let { error ->
+    Text("Impossible de charger la page : ${error.description} (${error.code})")
+}
+```
+
+### Depuis la ligne Wry
+
+En plus du package, ces points ont changé entre les builds alpha / beta et la 1.0, et diffèrent donc
+dans Nucleus :
+
+| Alpha / beta | Nucleus |
+| --- | --- |
+| `WebView(…, onCreated: () -> Unit, onDispose: () -> Unit)` | Une seule surcharge, qui prend `(NativeWebView) -> Unit`. Un lambda comme `{ log("créée") }` compile toujours ; une référence à une fonction sans paramètre, non |
+| `WebView(…, factory = …)` | Fournissez la fabrique via `LocalWebViewFactory` |
+| Pas de slot de surcouche | `WebView(…) { content }` dessine du Compose par-dessus la page |
+| `desktopWebSettings.transparent = true` par défaut | `false` par défaut : la page repose sur une surface opaque. Passez-le à `true` pour voir le contenu Compose sous la page |
+| — | `androidWebSettings.domStorageEnabled` |
+| `WryWebViewPanel` | Supprimé : utilisez `WebView` |
+
+### API supprimées
+
+| ComposeNativeWebview | Nucleus |
+| --- | --- |
+| `WindowsWebView2NativeWebView`, `MacOsWebKitNativeWebView`, `LinuxWebKitNativeWebView` (publiques sur la JVM) | Internes. Utilisez `NativeWebView`, qui garde ses méthodes publiques, ou une fabrique via `LocalWebViewFactory` |
+| `IWebView.toAwtImage()` (desktop, `BufferedImage`) | `IWebView.captureImageBitmapOrNull()`, une `ImageBitmap` Compose, ou `captureScreenshotOrNull()` pour les octets |
+| `ComponentInfo`, `FocusSwitcher`, `Updater`, `LocalLayerContainer` (web) | Supprimées : le `HtmlElementView` de Compose place l'iframe |
+
+### Changements de comportement
+
+- **L'état de chargement.** `Finished` signifie que la page existe : le desktop ne déclare plus
+  terminée une navigation qui a une URL mais n'est pas encore chargée, si bien que les scripts de la
+  page et le pont ne sont plus appelés trop tôt. Un `WebViewState` affiché par une nouvelle WebView
+  (déplacée, recréée) repart de `Initializing`.
+- **Les répertoires de données.** Sous Linux, cookies et stockage persistent désormais d'une
+  exécution à l'autre par défaut, et les vues les partagent par répertoire de données ; mettez
+  `desktopWebSettings.incognito = true` pour retrouver l'ancien comportement jetable. Sous Windows,
+  le profil par défaut a déménagé dans `%LOCALAPPDATA%\<appId>\WebView2` : les cookies et le
+  stockage enregistrés par une build 1.0.x dans l'ancien dossier par défaut ne sont pas relus.
+  Fixez `dataDirectory` pour garder un dossier à vous.
+- **Les fonds.** Sous macOS et Linux, une page sans fond montre la couleur de fond de la WebView au
+  lieu d'un blanc forcé ; un fond non blanc ou transparent s'applique désormais sous macOS. Windows
+  peint toujours en blanc les pages opaques.
+- **Les écouteurs de navigation** ajoutés avec `NativeWebView.addNavigateListener` doivent tous
+  autoriser une navigation sous Linux : un seul refus la bloque (une seule autorisation suffisait
+  avant). Un écouteur qui lève une exception l'autorise.
+- **Le HTML volumineux sous Windows.** Au-delà de 2 Mio, `loadHtml` sert la page depuis la mémoire
+  sous l'origine `https://nucleus-webview.invalid` au lieu d'une origine `data:` opaque. `baseUrl`
+  reste ignoré sous Windows.
+- **Le web.** Déplacer la WebView avec `movableContentOf` recharge sa page (un navigateur recharge
+  une iframe déplacée dans le DOM). Une page de même origine indique sa vraie adresse et son vrai
+  titre après les liens et les déplacements dans l'historique.
+- **La journalisation.** Sur desktop, les messages vont dans `java.util.logging` sous le logger
+  `dev.nucleusframework.webview`, dont votre application fixe le niveau, au lieu de `println`.
+  `webSettings.logSeverity` les filtre toujours en premier. Android, iOS et le web impriment
+  toujours, désactivés par défaut.
+
+## Prérequis par plateforme
+
+| Plateforme | Moteur | Demande |
+| --- | --- | --- |
+| Windows (x64, ARM64) | WebView2 | Le [runtime WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (Evergreen), préinstallé sous Windows 11 ; installez-le là où il manque. `WebView2Loader.dll` est fourni avec le module |
+| macOS (arm64, x64) | WKWebView | macOS 11 ou plus. Un magasin distinct par `dataDirectory` demande macOS 14 ; les systèmes plus anciens utilisent le magasin par défaut |
+| Linux (x64, aarch64) | WebKitGTK | WebKitGTK 4.1 (`libwebkit2gtk-4.1-0` sous Debian et Ubuntu) et GTK 3 |
+| Android | `android.webkit.WebView` | `minSdk` 21 |
+| iOS | `WKWebView` | `iosArm64`, `iosSimulatorArm64` |
+| Web | `<iframe>` | `wasmJs`. La page doit accepter d'être intégrée ; scripts, historique et cookies n'atteignent qu'une page de même origine |
+
+Quand le moteur desktop ne peut pas être créé (pas de runtime, pas de bibliothèque), la WebView reste
+vide et la raison est journalisée ; l'application ne tombe plus.
+
+## Liste de contrôle
+
+- Remplacez `composewebview` (quel que soit le groupe) par `dev.nucleusframework:nucleus.webview`,
+  et retirez `wrywebview` et `decorated-window-tao` si vous les déclariez.
+- Passez à Nucleus 3.0 et à Compose Multiplatform 1.13.
+- Desktop : lancez sous `nucleusApplication(args)` avec des fenêtres Nucleus, sans l'argument
+  `backend`.
+- Ligne Wry : remplacez `io.github.kdroidfilter.webview` par `dev.nucleusframework.webview`, passez
+  la fabrique via `LocalWebViewFactory` et vérifiez `desktopWebSettings.transparent`.
+- Remplacez `toAwtImage()` par `captureImageBitmapOrNull()`, et les classes `NativeWebView` propres
+  à chaque plateforme par `NativeWebView`.
+- Linux : installez WebKitGTK 4.1. Windows : assurez-vous que le runtime WebView2 est présent.
+- Vérifiez ce qui dépendait des anciens dossiers de profil, du fond blanc forcé ou d'un état
+  `Finished` atteint avant le chargement de la page.
+- Lisez `errorsForCurrentRequest` si vous voulez les erreurs de chargement sur desktop.
