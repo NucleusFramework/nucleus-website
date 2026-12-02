@@ -1,5 +1,7 @@
 import multiplatform from '@/lib/module-multiplatform.json';
 import requirements from '@/lib/module-requirements.json';
+import { platformsFor } from '@/lib/module-platforms';
+import { PlatformIcon } from '@/components/icons/PlatformIcon';
 
 type Level = 'required' | 'recommended' | 'no';
 type Lang = 'en' | 'fr';
@@ -72,6 +74,9 @@ export function ModuleRequirements({ module, lang = 'en' }: { module: string; la
         return (
           <div key={name} className="nucleus-req__row">
             <code className="nucleus-req__module">{name}</code>
+            <span className="nucleus-req__os">
+              {platformsFor([name]).map((p) => <PlatformIcon key={p} platform={p} label={p} />)}
+            </span>
             <span className={`nucleus-req__pill nucleus-req--${req.plugin}`} title={pluginHint}>
               {multi ? t.pluginDesktop : t.plugin}
               {t.sep}

@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import type { CatalogEntry, Platform } from './module-catalog-data';
+import { PlatformIcon } from '@/components/icons/PlatformIcon';
 
 const PLATFORMS: Platform[] = ['macOS', 'Windows', 'Linux', 'Android', 'iOS', 'Web'];
 
@@ -68,6 +69,7 @@ export function ModuleCatalogView({ entries, lang }: { entries: CatalogEntry[]; 
           </button>
           {PLATFORMS.map((p) => (
             <button key={p} type="button" aria-pressed={platform === p} className={platform === p ? 'is-on' : ''} onClick={() => setPlatform(p)}>
+              <PlatformIcon platform={p} />
               {p}
             </button>
           ))}
@@ -94,7 +96,9 @@ export function ModuleCatalogView({ entries, lang }: { entries: CatalogEntry[]; 
                 <span className="mcat-desc">{e.description}</span>
                 <span className="mcat-meta">
                   <span className="mcat-cat">{e.category}</span>
-                  {e.platforms.map((p) => <span key={p} className="mcat-badge">{p}</span>)}
+                  <span className="mcat-os">
+                    {e.platforms.map((p) => <PlatformIcon key={p} platform={p} label={p} />)}
+                  </span>
                   {desktopView && e.plugin === 'required' && <span className="mcat-need">{t.plugin}{scope}</span>}
                   {desktopView && e.plugin === 'recommended' && <span className="mcat-soft">{t.pluginSoft}{scope}</span>}
                   {desktopView && e.windowRuntime === 'required' && <span className="mcat-need">{t.window}{scope}</span>}
