@@ -1,0 +1,383 @@
+---
+title: Migrer depuis ComposeMediaPlayer
+description: Portez une application de ComposeMediaPlayer vers les modules média de Nucleus. Changez les coordonnées et le package, lancez la vidéo desktop sous nucleusApplication et adaptez les quelques API renommées ou supprimées.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+ComposeMediaPlayer (`io.github.kdroidfilter:composemediaplayer` et `composemediaplayer-audio`) vit
+désormais dans le dépôt Nucleus, sous la forme des [modules média](/docs/media). L'essentiel de son
+API ne change pas : les mêmes `VideoPlayerState`, `VideoPlayerSurface` et `AudioPlayer`, dans un
+nouveau package. Cette page liste ce que vous modifiez et ce qui se comporte autrement.
+
+<Callout type="info" title="ComposeMediaPlayer n'est pas abandonné">
+Son code a déménagé. Nucleus l'a importé depuis `kdroidFilter/ComposeMediaPlayer` (MIT, même
+auteur) et l'a reconstruit : une seule implémentation du lecteur, partagée par toutes les
+plateformes au lieu de six, et seul le moteur de décodage reste propre à chaque plateforme. La
+suite se passe dans Nucleus.
+</Callout>
+
+## Pourquoi le code a déménagé
+
+Le lecteur s'appuie maintenant sur d'autres briques de Nucleus. Sur desktop, la vidéo est une
+[`TextureView`](/docs/native-content/texture-view) du runtime de fenêtres Nucleus : la texture GPU
+du décodeur est composée dans la scène Compose sans copie CPU, et le lecteur plein écran est une
+fenêtre Nucleus. Dans un seul dépôt, le lecteur, le runtime de fenêtres, le packaging et les autres
+modules sont construits, testés et publiés ensemble :
+
+- **Une seule version.** Tous les modules sortent avec la même version de Nucleus : le lecteur
+  correspond toujours au runtime de fenêtres par lequel il s'affiche.
+- **Un seul pipeline de CI.** Il compile les natifs de chaque plateforme (Windows, macOS, Linux,
+  x64 et arm64) et publie toutes les cibles (JVM, Android, iOS, JS, Wasm) dans la même release.
+- **Une seule suite de conformité.** Les mêmes scénarios vérifient chaque moteur selon les mêmes
+  règles : image relue à l'écran, positions exactes, traces d'état.
+
+Une modification du runtime de fenêtres qui casserait la surface vidéo échoue dans la même pull
+request.
+
+## Les nouveautés
+
+ComposeMediaPlayer couvrait l'essentiel : ouvrir, lire, mettre en pause, se déplacer, volume,
+boucle, vitesse, plein écran, picture-in-picture, sous-titres externes et métadonnées. Les modules
+media de Nucleus vont beaucoup plus loin, sur toutes les plateformes sauf mention contraire dans
+[Plateformes prises en charge](/docs/media/platform-support) :
+
+- **[Lecture](/docs/media/playback)** : playlists, déplacement exact ou à l'image clé, vitesse
+  avec ou sans changement de hauteur, silences sautés, gain de volume et égaliseur,
+  statistiques de lecture.
+- **[Streaming](/docs/media/streaming)** : HLS sur toutes les plateformes, MPEG-DASH et Smooth
+  Streaming, directs avec fenêtre DVR, choix des langues audio et des variantes vidéo,
+  sous-titres intégrés au flux, en-têtes de requête (jetons, cookies) sur chaque requête,
+  métadonnées temporisées.
+- **[Hors ligne](/docs/media/offline)** : téléchargement de fichiers et de HLS pour la lecture
+  hors ligne avec `MediaDownloads`, avec la progression.
+- **[Contrôles média du système](/docs/media/system-session)** avec `media-session` : écran
+  verrouillé, notification et lecture en arrière-plan sous Android, À l'écoute sous macOS et iOS,
+  SMTC sous Windows, MPRIS sous Linux.
+- **[Miniatures](/docs/media/video)** : `loadVideoThumbnail` lit une image à une position donnée,
+  sans lecteur.
+- **[Audio](/docs/media/audio)** : `AudioPlayer` tourne sur le même moteur que la vidéo ; il lit
+  donc ce que lit le lecteur vidéo et se comporte de la même façon.
+- **Un comportement fiable** : une seule implémentation pour toutes les plateformes, vérifiée par
+  les mêmes scénarios de conformité : l'image affichée après un déplacement est celle demandée, un
+  média en échec ne bloque plus le suivant, les vidéos tournées s'affichent droites, et sur desktop
+  la vidéo est composée sur le GPU sans copie d'image sur le CPU.
+
+## Pas besoin de tout le framework
+
+Nucleus est modulaire : chaque module media est un artefact à part, et un seul cas demande le reste
+de Nucleus.
+
+- **Android, iOS et le web** : les modules media sont une bibliothèque comme une autre. Pas
+  d'application, de plugin ni de fenêtre Nucleus.
+- **L'audio sur desktop** : `audio-player` (et `media-engine`) fonctionnent dans n'importe quelle
+  application JVM, Compose Desktop compris.
+- **La vidéo sur desktop** est l'exception : elle a besoin des fenêtres Nucleus
+  (`nucleusApplication`). La vidéo est une texture GPU composée dans la scène Compose par le runtime
+  de fenêtres Nucleus : elle se redimensionne, se découpe, se floute et passe sous le contenu
+  Compose comme n'importe quel nœud, sans copier une image sur le CPU. Faire la même chose sur AWT,
+  le backend des fenêtres de Compose Desktop, demandait hack sur hack (un `SwingPanel` lourd par-dessus
+  lequel Compose ne peut pas dessiner, ou une copie CPU de chaque image dans un bitmap), chacun payé
+  en performances, et trop lourd à maintenir seul. Le runtime de fenêtres Nucleus est fait pour ce
+  genre d'usage.
+
+## Avant de commencer
+
+- **Compose Multiplatform 1.13 ou plus récent.** Sur le web, la surface dessine chaque image via une
+  texture WebGL partagée avec Compose, ce qui demande la 1.13.
+- **La vidéo desktop demande le runtime de fenêtres Nucleus.** `VideoPlayerSurface` dessine via
+  `TextureView`, qui ne s'affiche que dans une fenêtre Nucleus : dans une `Window` Compose Desktop
+  (AWT), elle montre une boîte vide. Lancez l'application avec `nucleusApplication` et des fenêtres
+  Nucleus ; voir [Migrer depuis JetBrains Compose Desktop](/docs/migrate/from-jb-compose).
+  `audio-player` et `media-engine` n'ont pas besoin du runtime de fenêtres et fonctionnent dans
+  n'importe quelle app JVM.
+- **Linux demande le GStreamer du système** (1.20 ou plus, avec les plugins base, good, bad et
+  libav). Le lecteur vidéo l'utilisait déjà ; `AudioPlayer` aussi désormais, à la place de son
+  propre décodeur Rust (Rodio). Il n'est pas embarqué : sans lui, ouvrir un média signale une
+  erreur.
+
+## Changer les dépendances
+
+| ComposeMediaPlayer | Nucleus | Pour |
+| ------------------ | ------- | ---- |
+| `io.github.kdroidfilter:composemediaplayer` | `dev.nucleusframework:nucleus.media-player` | La vidéo : `VideoPlayerState`, `VideoPlayerSurface`, sous-titres, plein écran, picture-in-picture |
+| `io.github.kdroidfilter:composemediaplayer-audio` | `dev.nucleusframework:nucleus.audio-player` | L'audio seul : `AudioPlayer` |
+| `androidx.media3:media3-exoplayer-hls`, ajouté à la main sous Android | `dev.nucleusframework:nucleus.media-hls` | HLS (`.m3u8`) sous Android et sur le web |
+| — | `dev.nucleusframework:nucleus.media-dash` | MPEG-DASH (`.mpd`) |
+| — | `dev.nucleusframework:nucleus.media-smoothstreaming` | Smooth Streaming (`.ism/Manifest`) |
+| — | `dev.nucleusframework:nucleus.media-session` | Les contrôles média du système : écran verrouillé, notification, À l'écoute, SMTC |
+| — | `dev.nucleusframework:nucleus.media-engine` | L'état de lecture sans interface et `MediaDownloads` ; les deux lecteurs l'apportent |
+
+```diff title="build.gradle.kts"
+ kotlin {
+     sourceSets {
+         commonMain.dependencies {
+-            implementation("io.github.kdroidfilter:composemediaplayer:0.11.4")
+-            implementation("io.github.kdroidfilter:composemediaplayer-audio:0.11.4")
++            implementation("dev.nucleusframework:nucleus.media-player:<version>")
++            implementation("dev.nucleusframework:nucleus.audio-player:<version>")
++            // Optionnel : les formats de streaming que vous lisez et les contrôles média du système
++            implementation("dev.nucleusframework:nucleus.media-hls:<version>")
++            implementation("dev.nucleusframework:nucleus.media-session:<version>")
+         }
+-        androidMain.dependencies {
+-            implementation("androidx.media3:media3-exoplayer-hls:<version>")
+-        }
++        jvmMain.dependencies {
++            // nucleusApplication et les fenêtres Nucleus dans lesquelles s'affiche la surface desktop
++            implementation("dev.nucleusframework:nucleus.nucleus-application:<version>")
++        }
+     }
+ }
+```
+
+Utilisez Nucleus 3.0.0 ou plus récent. Les modules couvrent les mêmes cibles qu'avant : desktop JVM,
+Android, iOS (`iosArm64`, `iosSimulatorArm64`), JS et Wasm. Nucleus ne publie pas de spec CocoaPods
+pour eux.
+
+## Mettre à jour les imports
+
+Chaque package garde sa structure sous une nouvelle racine :
+
+| ComposeMediaPlayer | Nucleus | Contenu |
+| ------------------ | ------- | ------- |
+| `io.github.kdroidfilter.composemediaplayer` | `dev.nucleusframework.mediaplayer` | `VideoPlayerState`, `VideoPlayerSurface`, `rememberVideoPlayerState`, `InitialPlayerState`, `VideoPlayerError`, `VideoMetadata`, `SubtitleTrack`, `AudioMode`, `CacheConfig`, `SurfaceType`, `AutoPipEffect` |
+| `io.github.kdroidfilter.composemediaplayer.subtitle` | `dev.nucleusframework.mediaplayer.subtitle` | `SrtParser`, `WebVttParser`, `SubtitleCue`, `SubtitleDisplay`, `ComposeSubtitleLayer` |
+| `io.github.kdroidfilter.composemediaplayer.util` | `dev.nucleusframework.mediaplayer.util` | `PipResult`, `PlatformFile.getUri()`, les interrupteurs de logs |
+| `io.github.kdroidfilter.composemediaplayer.audio` | `dev.nucleusframework.mediaplayer.audio` | `AudioPlayer`, `AudioPlayerState`, `ErrorListener`, `rememberAudioPlayerLiveState` |
+| `…composemediaplayer.windows`, `.mac`, `.linux`, `.common`, `.jsinterop` | — | Supprimés : classes par plateforme, voir [API supprimées](#api-supprimées) |
+
+Un rechercher-remplacer de la racine les déplace tous :
+
+```bash
+grep -rl 'io.github.kdroidfilter.composemediaplayer' --include='*.kt' src \
+  | xargs sed -i 's/io\.github\.kdroidfilter\.composemediaplayer/dev.nucleusframework.mediaplayer/g'
+```
+
+Sous macOS, écrivez `sed -i ''`. Ce qui ne compile toujours pas ensuite figure dans les listes
+ci-dessous.
+
+## Porter le lecteur vidéo
+
+L'API vidéo est la même : `rememberVideoPlayerState(audioMode, cacheConfig)`,
+`createVideoPlayerState()`, `openUri`, `openFile`, `openAsset`, `play`, `pause`, `stop`, `restart`,
+`seekTo`, `seekStart` / `seekFinished`, `sliderPos`, `volume`, `loop`, `playbackSpeed`,
+`onPlaybackEnded`, `onRestart`, `isLoading`, `error` / `clearError()`, `metadata`, les membres des
+sous-titres, `isFullscreen` / `toggleFullscreen()`, les membres du picture-in-picture,
+`clearCache()` et `VideoPlayerSurface(playerState, modifier, contentScale, overlay)`. Le code commun
+ne change que ses imports :
+
+```diff
+-import io.github.kdroidfilter.composemediaplayer.InitialPlayerState
+-import io.github.kdroidfilter.composemediaplayer.VideoPlayerSurface
+-import io.github.kdroidfilter.composemediaplayer.rememberVideoPlayerState
++import dev.nucleusframework.mediaplayer.InitialPlayerState
++import dev.nucleusframework.mediaplayer.VideoPlayerSurface
++import dev.nucleusframework.mediaplayer.rememberVideoPlayerState
+
+ @Composable
+ fun Player(url: String) {
+     val player = rememberVideoPlayerState()
+     LaunchedEffect(url) { player.openUri(url, InitialPlayerState.PAUSE) }
+     VideoPlayerSurface(player, Modifier.fillMaxSize()) {
+         PlayerControls(player)
+     }
+ }
+```
+
+| Domaine | ComposeMediaPlayer | Nucleus |
+| ------- | ------------------ | ------- |
+| Création | `rememberVideoPlayerState()`, `createVideoPlayerState()` | Identique |
+| Ouverture | `openUri(uri, initializeplayerState)`, `openFile(platformFile)`, `openAsset(name)` | Identique, plus `openUri(uri, headers)` et `setPlaylist(items)` |
+| Transport | `play()`, `pause()`, `stop()`, `restart()` | Identique ; `stop()` revient à 0 et garde le média chargé sur toutes les plateformes |
+| Déplacement | `seekTo(0..1000)`, `seekStart` / `seekFinished` | Identique, plus `seekMode` |
+| Volume, boucle, vitesse | `volume`, `loop`, `playbackSpeed` (de 0,25 à 2) | Identique ; conservés d'un média à l'autre |
+| Fin et boucle | `onPlaybackEnded`, `onRestart` | Identique |
+| Erreurs | `error` (`CodecError`, `NetworkError`, `SourceError`, `UnknownError`), `clearError()` | Mêmes classes ; après une erreur, l'ouverture suivante lit normalement |
+| Métadonnées | `metadata` (`VideoMetadata`) | Mêmes champs ; un champ que la plateforme ne fournit pas reste `null` |
+| Sous-titres | `selectSubtitleTrack(SubtitleTrack(…))`, `subtitleTextStyle`, `subtitleBackgroundColor`, `disableSubtitles()` | Identique ; les sous-titres portés par un flux sont des [pistes](/docs/media/streaming) |
+| Plein écran | `toggleFullscreen()`, `isFullscreen` ; `openFullscreenWindow` (desktop), `openFullscreenView` (iOS) | `toggleFullscreen()` et `isFullscreen` sur toutes les plateformes |
+| Surface | `VideoPlayerSurface(playerState, modifier, contentScale, overlay)` | Identique |
+| Surface Android | `VideoPlayerSurface(…, surfaceType = SurfaceType.SurfaceView)` | Identique |
+| Picture-in-picture | `isPipSupported`, `isPipEnabled`, `isPipActive`, `enterPip()`, `AutoPipEffect` | Identique ; voir [Picture-in-picture sous Android](#picture-in-picture-sous-android) |
+| Cache | `CacheConfig`, `clearCache()` | Identique (Android et iOS) |
+| Focus audio | `AudioMode`, `InterruptionMode` | Identique (Android et iOS) |
+| Aperçus | `PreviewableVideoPlayerState` | Identique |
+
+### Desktop : lancer sous nucleusApplication
+
+Une vidéo desktop ne s'affiche que dans une fenêtre Nucleus. Remplacez `application` et `Window` de
+Compose Desktop :
+
+```diff
+-import androidx.compose.ui.window.Window
+-import androidx.compose.ui.window.application
++import dev.nucleusframework.application.Window
++import dev.nucleusframework.application.nucleusApplication
+
+-fun main() = application {
++fun main(args: Array<String>) = nucleusApplication(args) {
+     Window(onCloseRequest = ::exitApplication, title = "Player") {
+         Player("https://example.com/movie.mp4")
+     }
+ }
+```
+
+Le reste du portage de l'application (plugin Gradle, dialogues, tray) se trouve dans
+[Migrer depuis JetBrains Compose Desktop](/docs/migrate/from-jb-compose). En échange, la vidéo est
+un contenu Compose ordinaire : overlays, sous-titres, `blur()`, découpage et `ContentScale.Crop`
+se composent avec elle sous Windows, macOS et Linux, sans `SwingPanel`.
+
+Le lecteur plein écran est une fenêtre Nucleus en vrai plein écran. Échap ou sa fermeture remet
+`isFullscreen` à `false`.
+
+### Picture-in-picture sous Android
+
+La classe du lecteur Android s'appelle désormais `AndroidVideoPlayerState`. Son companion porte les
+points d'accroche qui étaient sur `DefaultVideoPlayerState` :
+
+```diff
+ class MainActivity : ComponentActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+-        DefaultVideoPlayerState.activity = WeakReference(this)
++        AndroidVideoPlayerState.activity = WeakReference(this)
+     }
+
+     override fun onPictureInPictureModeChanged(isInPipMode: Boolean, newConfig: Configuration) {
+         super.onPictureInPictureModeChanged(isInPipMode, newConfig)
+-        DefaultVideoPlayerState.onPictureInPictureModeChanged(isInPipMode)
++        AndroidVideoPlayerState.onPictureInPictureModeChanged(isInPipMode)
+     }
+ }
+```
+
+`VideoPlayerSurface` applique déjà `AutoPipEffect` : ne l'appelez vous-même qu'autour d'une surface
+à vous. Le picture-in-picture reste limité à Android et iOS.
+
+### API supprimées
+
+| ComposeMediaPlayer | Nucleus |
+| ------------------ | ------- |
+| `WindowsVideoPlayerState`, `MacVideoPlayerState`, `LinuxVideoPlayerState` | `createVideoPlayerState()` / `rememberVideoPlayerState()` : un seul lecteur sur toutes les plateformes |
+| `WindowsVideoPlayerSurface`, `MacVideoPlayerSurface`, `LinuxVideoPlayerSurface` | `VideoPlayerSurface` |
+| `openFullscreenWindow` (desktop), `openFullscreenView` (iOS), `FullscreenManager` (web) | `isFullscreen` / `toggleFullscreen()` |
+| `VideoPlayerStateRegistry` (desktop, iOS) | Rien : la surface plein écran lit le même état |
+| `Modifier.videoRatioClip` (web) | Rien : la vidéo web est dessinée par Compose, sans trou à découper dans le canvas |
+| `DefaultVideoPlayerState.activity`, `DefaultVideoPlayerState.onPictureInPictureModeChanged` (Android) | `AndroidVideoPlayerState.activity`, `AndroidVideoPlayerState.onPictureInPictureModeChanged` |
+
+Si vous implémentez `VideoPlayerState` vous-même (un faux pour les tests), il lui faut aussi
+`val playback: MediaPlaybackState`, la lecture sous-jacente à chaque lecteur.
+
+### Comportements qui changent
+
+Le lecteur suit désormais un même contrat écrit sur toutes les plateformes ; quelques
+comportements propres à une plateforme disparaissent :
+
+- **`stop()`** met en pause et revient exactement à 0, le média reste chargé et l'image 0 s'affiche.
+  Android abandonnait le média.
+- **Après une erreur**, l'ouverture suivante lit normalement (#253). Une erreur de décodeur sous
+  Android est signalée comme une erreur au lieu de recréer le lecteur en silence.
+- **Le volume** s'applique tout de suite, en pause aussi (iOS ne l'appliquait qu'en lecture).
+- **Les métadonnées** ne donnent que ce que la plateforme connaît : iOS n'annonce plus 2 canaux et
+  44,1 kHz pour chaque fichier. Les dimensions sont celles affichées, rotation appliquée (#202).
+- **Un déplacement** montre l'image dont l'intervalle contient la cible, en pause aussi (#139) ; en
+  pause, la position est le début de l'image à l'écran.
+- **Les boucles** sont celles du moteur quand il en a (Media Foundation, ExoPlayer,
+  `<video loop>`) : le redémarrage est quasi sans coupure (#126).
+- **Le web** met à jour `currentTime` toutes les 100 ms au lieu d'environ une fois par seconde
+  (#228), et ne relance plus sans CORS un média d'une autre origine refusé.
+- **Le plein écran sur le web** est celui du navigateur : en sortir par Échap ou par l'interface du
+  navigateur remet `isFullscreen` à `false` (#251).
+- **Windows** décode via le media engine de Media Foundation (plus de copies CPU vers des bitmaps
+  Skia, plus de moteur de rendu WASAPI maison) : le WMV se lit (#254) et une sortie audio
+  24 bits / 96 kHz a du son (#269).
+- **Linux** accepte toutes les formes d'URI `file:` (#6), et `VideoMetadata.duration` est en
+  millisecondes (#153).
+
+Voir [Support par plateforme](/docs/media/platform-support) pour ce que chaque moteur fait
+différemment.
+
+## Porter le lecteur audio
+
+`AudioPlayer` garde ses méthodes : `play(url, loop)`, `play()`, `pause()`, `stop()`, `seekTo(ms)`,
+`setVolume`, `setRate`, `currentPosition()`, `currentDuration()`, `currentPlayerState()`,
+`currentVolume()`, `setOnErrorListener`, `release()`, et `rememberAudioPlayerLiveState()`.
+
+```diff
+-import io.github.kdroidfilter.composemediaplayer.audio.ErrorListener
+-import io.github.kdroidfilter.composemediaplayer.audio.isPlaying
+-import io.github.kdroidfilter.composemediaplayer.audio.rememberAudioPlayerLiveState
++import dev.nucleusframework.mediaplayer.audio.rememberAudioPlayerLiveState
+
+ val live = rememberAudioPlayerLiveState()
+-live.player.setOnErrorListener(object : ErrorListener {
+-    override fun onError(message: String?) { println(message) }
+-})
+-if (live.player.isPlaying()) live.player.pause()
++live.player.setOnErrorListener { message -> println(message) }
++if (live.player.isPlaying) live.player.pause()
+```
+
+Ce qui change :
+
+- **`isPlaying()`**, une fonction d'extension, devient la propriété `isPlaying`.
+- **`ErrorListener`** est une `fun interface` : passez une lambda. `setOnErrorListener(null)`
+  arrête les appels.
+- **Les lectures d'état sont de l'état Compose.** `state`, `positionMs`, `durationMs`, `volume`,
+  `rate`, `error` et `isPlaying` recomposent quand ils changent. `rememberAudioPlayerLiveState` ne
+  sonde plus toutes les 300 ms, et prend les mêmes `AudioMode` et `CacheConfig` que le lecteur
+  vidéo.
+- **`currentPlayerState()` et `currentVolume()`** ne renvoient plus `null`.
+- **`AudioPlayerState.PAUSED`** couvre aussi l'arrêt et la fin ; `IDLE` signifie aucun média (jamais
+  ouvert, en échec ou libéré).
+- **`stop()`** met en pause et revient à 0 dans tous les états.
+- **Le desktop décode avec l'OS** : Media Foundation sous Windows, AVFoundation sous macOS,
+  GStreamer sous Linux, au lieu de Rodio. MP3, AAC (M4A), FLAC et WAV se lisent sur toutes les
+  plateformes ; les autres formats dépendent des décodeurs de la plateforme. `setRate` fonctionne
+  désormais sur desktop.
+- **Nouveau** : `loop`, les playlists (`play(items)`, `next()`, `previous()`, `skipTo()`,
+  `repeatMode`, `shuffle`), `tracks` et `selectTrack`, `isLive`. Un fichier vidéo se lit sans
+  décoder son image.
+
+## Streaming
+
+HLS se lisait nativement sur desktop et iOS, via un module Media3 que vous ajoutiez sous Android,
+et pas du tout sur le web. Désormais chaque format de streaming est un module Nucleus : ajoutez
+`media-hls`, `media-dash` ou `media-smoothstreaming` et les lecteurs ouvrent ses URL sur toutes les
+plateformes dont un moteur le prend en charge. `media-hls` apporte `media3-exoplayer-hls` sous
+Android et hls.js sur le web : retirez votre propre dépendance HLS Media3. Le desktop et iOS lisent
+HLS nativement, avec ou sans le module. Voir [Streaming](/docs/media/streaming).
+
+## Logs
+
+| ComposeMediaPlayer | Nucleus |
+| ------------------ | ------- |
+| `allowComposeMediaPlayerLogging` | `allowMediaPlayerLogging` |
+| `composeMediaPlayerLoggingLevel` | `mediaPlayerLoggingLevel` |
+| `ComposeMediaPlayerLoggingLevel.VERBOSE` … `ERROR` | `MediaPlayerLoggingLevel.VERBOSE` … `ERROR` (une enum) |
+
+Les interrupteurs valent pour Android, iOS et le web. Sur desktop, chaque message part dans
+`java.util.logging` sous le logger `dev.nucleusframework.mediaplayer`, dont votre app règle le
+niveau ; les interrupteurs y sont ignorés.
+
+## Liste de contrôle
+
+- Remplacez `composemediaplayer` et `composemediaplayer-audio` par `nucleus.media-player` et
+  `nucleus.audio-player` ; ajoutez `media-hls`, `media-dash`, `media-smoothstreaming` ou
+  `media-session` si vous les utilisez.
+- Retirez `androidx.media3:media3-exoplayer-hls` si vous l'aviez ajouté pour HLS : `media-hls`
+  l'apporte.
+- Remplacez `io.github.kdroidfilter.composemediaplayer` par `dev.nucleusframework.mediaplayer`
+  dans les imports.
+- Desktop : lancez sous `nucleusApplication` avec des fenêtres Nucleus, et passez à Compose
+  Multiplatform 1.13 ou plus récent.
+- Linux : installez GStreamer 1.20+ et ses plugins, désormais aussi pour `AudioPlayer`.
+- Remplacez les états, surfaces et utilitaires de plein écran par plateforme par
+  `VideoPlayerState`, `VideoPlayerSurface` et `isFullscreen`.
+- Android : appelez `AndroidVideoPlayerState.activity` et
+  `AndroidVideoPlayerState.onPictureInPictureModeChanged` depuis l'activité.
+- Audio : `isPlaying()` devient `isPlaying`, `ErrorListener` devient une lambda.
+- Renommez les interrupteurs de logs.
+- Vérifiez ce qui dépendait de l'ancien comportement de `stop()`, des erreurs ou des
+  métadonnées.

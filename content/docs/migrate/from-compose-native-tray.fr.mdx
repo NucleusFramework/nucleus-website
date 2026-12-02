@@ -1,0 +1,347 @@
+---
+title: Migrer depuis ComposeNativeTray
+description: Passez une application de la bibliothèque ComposeNativeTray aux modules tray et tray-app de Nucleus. Changez les coordonnées Maven et les imports, puis passez en revue les quelques changements d'API et de comportement.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Passez une application de la bibliothèque ComposeNativeTray (`composenativetray` et
+`composenativetray-app`) aux modules `tray` et `tray-app` de Nucleus. Pour la plupart des
+applications, il suffit de changer la dépendance et de remplacer les imports : les composables
+`Tray`, le DSL du menu et `TrayApp` gardent leurs signatures.
+
+<Callout type="info" title="ComposeNativeTray n'est pas abandonné">
+Son code a déménagé dans le dépôt Nucleus. Les correctifs et les nouveautés du tray arrivent
+désormais dans Nucleus, dans les modules `tray` et `tray-app`, sous la version de Nucleus.
+</Callout>
+
+## Pourquoi le code a déménagé
+
+ComposeNativeTray dépendait déjà de Nucleus : `composenativetray` de `core-runtime` et de
+`darkmode-detector`, et `TrayApp` de `nucleus-application` et du runtime de fenêtres. Chaque
+version de Nucleus exigeait une version du tray assortie, publiée depuis un second dépôt avec sa
+propre CI.
+
+Dans le dépôt Nucleus, le tray, les fenêtres, le packaging et les autres modules sont compilés,
+testés et publiés ensemble :
+
+- Une seule version. `nucleus.tray` et `nucleus.tray-app` correspondent toujours au
+  `nucleus-application` et au runtime de fenêtres que vous utilisez.
+- Une seule chaîne de CI. Chaque pull request lance les suites de torture du tray sous Linux
+  (fuzzing de menus à graine, nombreux trays simultanés, redémarrages du panneau, courses à la
+  libération, threads et noms de bus orphelins) et les tests de bout en bout de `TrayApp` dans une
+  vraie application Nucleus, sous un serveur X sans écran. Des suites du même type couvrent
+  Windows et macOS (`./gradlew :tray:test` sur ces systèmes), et une suite locale confronte le
+  tray au véritable hôte AppIndicator de GNOME, dans un GNOME Shell sans écran.
+- Les mêmes règles que le reste de Nucleus : JNI uniquement, `java.util.logging`, métadonnées
+  GraalVM dans le JAR, et une API publique vérifiée pour la compatibilité binaire.
+
+Ces suites ont trouvé et corrigé des bugs des anciens backends, listés dans
+[Changements de comportement](#changements-de-comportement).
+
+## Pas besoin de tout le framework
+
+Nucleus est modulaire : chaque module est un artefact à part, avec peu de dépendances.
+`nucleus.tray` n'apporte que `core-runtime` et `darkmode-detector`, ni le runtime de fenêtres ni
+`nucleusApplication` : une application Compose Desktop garde son `application { }` et ses fenêtres,
+et ajoute un tray, rien de plus. Seul `TrayApp` en demande davantage, parce que son popup est une
+fenêtre : il tourne dans un `nucleusApplication`.
+
+## Avant de commencer
+
+- Repérez votre version de ComposeNativeTray. Cette page vise la 2.1.x, la dernière branche. Les
+  tableaux des imports et de `TrayApp` indiquent aussi ce qui change depuis la 2.0.x et la 1.x.
+- Utilisez Compose Multiplatform 1.13 ou plus récent et JDK 17 ou plus récent, comme l'exige
+  Nucleus 3.0.
+- Si vous utilisez `TrayApp`, votre application passe à Nucleus 3.0 en même temps, puisque
+  `tray-app` apporte `nucleus-application` 3.0. Lisez
+  [Migrer de Nucleus 2.x vers 3.0](/docs/migrate/from-2.x) pour les changements d'application et
+  de fenêtres. Une application JetBrains Compose Desktop suit
+  [Migrer depuis JetBrains Compose Desktop](/docs/migrate/from-jb-compose).
+
+## Remplacer la dépendance
+
+| ComposeNativeTray | Nucleus |
+| --- | --- |
+| `dev.nucleusframework:composenativetray` (2.x) | `dev.nucleusframework:nucleus.tray` |
+| `dev.nucleusframework:composenativetray-app` (2.1.x) | `dev.nucleusframework:nucleus.tray-app` |
+| `io.github.kdroidfilter:composenativetray` (1.x) | `dev.nucleusframework:nucleus.tray`, plus `nucleus.tray-app` pour `TrayApp` |
+
+```diff title="build.gradle.kts"
+ dependencies {
+-    implementation("dev.nucleusframework:composenativetray:<tray-version>")
+-    implementation("dev.nucleusframework:composenativetray-app:<tray-version>")
++    implementation("dev.nucleusframework:nucleus.tray:<version>")
++    // Uniquement si vous utilisez TrayApp
++    implementation("dev.nucleusframework:nucleus.tray-app:<version>")
+ }
+```
+
+`<version>` est la version de Nucleus, 3.0.0 ou plus récente. `tray-app` expose `tray` et
+`nucleus-application` comme dépendances d'API : pour une application avec un `TrayApp`, `tray-app`
+seul suffit.
+
+`tray` ne dépend ni de `nucleus-application` ni du runtime de fenêtres : un démon ou une
+application sans fenêtre Nucleus peut l'utiliser. Dans une application Nucleus, appelez `Tray`
+depuis `nucleusApplication { }` : les `Window` et `Tray` AWT de Compose Desktop n'y fonctionnent
+pas.
+
+## Remplacer les imports
+
+Les segments `.api` et `.impl` disparaissent, `composenativetray` devient `tray` et `trayapp`
+devient `tray.app` :
+
+| ComposeNativeTray | Nucleus |
+| --- | --- |
+| `dev.nucleusframework.composenativetray.tray.api.Tray` | `dev.nucleusframework.tray.Tray` |
+| `dev.nucleusframework.composenativetray.menu.api.*` (`TrayMenuBuilder`, `ComposableTrayMenuScope`, `KeyShortcut`, `Key`) | `dev.nucleusframework.tray.menu.*` |
+| `dev.nucleusframework.composenativetray.utils.*` (`IconRenderProperties`, `isMenuBarInDarkMode`) | `dev.nucleusframework.tray.utils.*` |
+| `dev.nucleusframework.composenativetray.trayapp.*` (`TrayApp`, `TrayAppState`, `rememberTrayAppState`, `TrayWindowDismissMode`, `TrayPosition`, `getTrayPosition`, `getTrayWindowPosition`) | `dev.nucleusframework.tray.app.*` |
+| 2.0.x : `…composenativetray.tray.api.TrayApp`, `TrayAppState`, `TrayWindowDismissMode` | `dev.nucleusframework.tray.app.*` |
+| 2.0.x : `…composenativetray.utils.TrayPosition`, `getTrayPosition`, `getTrayWindowPosition` | `dev.nucleusframework.tray.app.*` |
+| 1.x : `com.kdroid.composetray.tray.api.Tray` | `dev.nucleusframework.tray.Tray` |
+| 1.x : `com.kdroid.composetray.tray.api.TrayApp`, `TrayAppState`, `TrayWindowDismissMode` | `dev.nucleusframework.tray.app.*` |
+| 1.x : `com.kdroid.composetray.menu.api.*` | `dev.nucleusframework.tray.menu.*` |
+| 1.x : `com.kdroid.composetray.utils.TrayPosition`, `getTrayPosition`, `getTrayWindowPosition` | `dev.nucleusframework.tray.app.*` |
+| 1.x : `com.kdroid.composetray.utils.IconRenderProperties`, `isMenuBarInDarkMode` | `dev.nucleusframework.tray.utils.*` |
+
+```diff
+-import dev.nucleusframework.composenativetray.tray.api.Tray
+-import dev.nucleusframework.composenativetray.menu.api.KeyShortcut
+-import dev.nucleusframework.composenativetray.utils.isMenuBarInDarkMode
+-import dev.nucleusframework.composenativetray.trayapp.TrayApp
+-import dev.nucleusframework.composenativetray.trayapp.rememberTrayAppState
++import dev.nucleusframework.tray.Tray
++import dev.nucleusframework.tray.menu.KeyShortcut
++import dev.nucleusframework.tray.utils.isMenuBarInDarkMode
++import dev.nucleusframework.tray.app.TrayApp
++import dev.nucleusframework.tray.app.rememberTrayAppState
+```
+
+## Porter le code
+
+Depuis la 2.1.x, le code lui-même ne change pas. Chaque surcharge de `Tray` garde ses
+paramètres : `icon` sous forme d'`ImageVector` (avec `tint`), de `Painter` ou de
+`DrawableResource`, `iconContent`, `windowsIcon` avec `macLinuxIcon`, puis
+`iconRenderProperties`, `tooltip`, `primaryAction`, `onMenuOpened` et le menu. `Item`,
+`CheckableItem`, `SubMenu`, `Divider` et `KeyShortcut` prennent les mêmes arguments.
+
+### Un tray avec son menu
+
+```diff
+-import dev.nucleusframework.composenativetray.tray.api.Tray
++import dev.nucleusframework.tray.Tray
+
+ fun main() = nucleusApplication {
+     Tray(
+         icon = Icons.Default.Favorite,
+         tooltip = "My App",
+         primaryAction = { showWindow() },
+     ) {
+         Item(label = "Settings") { openSettings() }
+         Divider()
+         Item(label = "Quit") { exitApplication() }
+     }
+ }
+```
+
+### Éléments à cocher et sous-menus
+
+La lambda du menu est `@Composable` : elle lit l'état, et le menu natif suit chaque changement.
+
+```kotlin
+var notifications by remember { mutableStateOf(true) }
+var advanced by remember { mutableStateOf(false) }
+
+Tray(icon = Icons.Default.Settings, tooltip = "Settings") {
+    CheckableItem(
+        label = "Notifications",
+        checked = notifications,
+        onCheckedChange = { notifications = it },
+    )
+    SubMenu(label = "Options") {
+        Item(label = "Option 1") { }
+        SubMenu(label = "Advanced") {
+            CheckableItem(label = "Verbose", checked = advanced, onCheckedChange = { advanced = it })
+        }
+    }
+}
+```
+
+Seuls les imports changent. Deux éléments à cocher peuvent désormais porter le même libellé :
+chacun se coche seul.
+
+### Mettre à jour l'icône et l'info-bulle
+
+Passez l'état à `icon` et à `tooltip`, comme avant. Un changement qui garde la même icône saute
+son rendu : une modification du seul menu ou de la seule info-bulle s'applique tout de suite.
+
+```kotlin
+var unread by remember { mutableStateOf(0) }
+
+Tray(
+    icon = if (unread > 0) Icons.Default.MarkEmailUnread else Icons.Default.Email,
+    tooltip = if (unread > 0) "$unread unread" else "No new mail",
+) {
+    Item(label = "Mark all read") { unread = 0 }
+}
+```
+
+### TrayApp
+
+Depuis la 2.1.x, `TrayApp`, `rememberTrayAppState` et `TrayAppState` gardent leurs signatures.
+Seuls les imports changent :
+
+```diff
+-import dev.nucleusframework.composenativetray.trayapp.TrayApp
+-import dev.nucleusframework.composenativetray.trayapp.TrayWindowDismissMode
+-import dev.nucleusframework.composenativetray.trayapp.rememberTrayAppState
++import dev.nucleusframework.tray.app.TrayApp
++import dev.nucleusframework.tray.app.TrayWindowDismissMode
++import dev.nucleusframework.tray.app.rememberTrayAppState
+
+ fun main() = nucleusApplication {
+     val state = rememberTrayAppState(
+         initialWindowSize = DpSize(300.dp, 420.dp),
+         initialDismissMode = TrayWindowDismissMode.AUTO,
+     )
+     TrayApp(
+         state = state,
+         icon = Icons.Default.Dashboard,
+         tooltip = "Quick settings",
+         menu = {
+             Item("Toggle popup") { state.toggle() }
+             Divider()
+             Item("Quit") { exitApplication() }
+         },
+     ) {
+         Text("Quick settings")
+     }
+ }
+```
+
+Depuis la 1.x, changez aussi :
+
+| 1.x | Nucleus |
+| --- | --- |
+| `ApplicationScope.TrayApp` dans le `application { }` de Compose Desktop | `NucleusApplicationScope.TrayApp` dans `nucleusApplication { }` |
+| `@OptIn(ExperimentalTrayAppApi::class)` | À retirer : `TrayApp` ne demande plus d'opt-in |
+| `content: @Composable DialogWindowScope.() -> Unit` | `content: @Composable () -> Unit` : la popup n'est pas une `DialogWindow`, donc le code qui utilisait la `window` de ce scope doit passer par un autre moyen |
+| `transparent = …` | Retiré : sous Windows et macOS, la popup est toujours un panneau natif transparent |
+
+`undecorated`, `resizable`, `windowsTitle` et `windowIcon` ne s'appliquent qu'à la fenêtre de
+repli d'une session Wayland Linux sans XWayland. Voir
+[Applications de zone de notification](/docs/os/tray/tray-app).
+
+### Retirer l'icône
+
+L'icône reste tant que `Tray` ou `TrayApp` est dans la composition. Retirez-la avec un `if`, ou
+quittez l'application avec `exitApplication()` :
+
+```diff
+ Tray(icon = Icons.Default.Favorite, tooltip = "My App") {
+     Item(label = "Exit") {
+-        dispose()
+-        exitProcess(0)
++        exitApplication()
+     }
+ }
+```
+
+`dispose()` existe toujours dans le DSL du menu, mais ne fait rien, comme déjà dans le menu
+composable de la 2.x. Un `Tray` qui quitte la composition est libéré définitivement ; le remettre
+crée un nouveau tray.
+
+## Correspondance des API
+
+| ComposeNativeTray | Nucleus |
+| --- | --- |
+| `Tray(…)`, toutes les surcharges | `Tray(…)`, mêmes paramètres ([Zone de notification](/docs/os/tray)) |
+| `Tray(iconPath, windowsIconPath, …)`, dépréciée | Toujours là, toujours dépréciée. Utilisez `iconContent` ou une `DrawableResource` |
+| `Item`, `CheckableItem`, `SubMenu`, `Divider` | Identiques ([DSL du menu](/docs/os/tray/menu)) |
+| `KeyShortcut`, `Key` | Identiques, dans `dev.nucleusframework.tray.menu` |
+| `IconRenderProperties.forCurrentOperatingSystem`, `withoutScalingAndAliasing`, `forMenuItem` | Identiques, dans `dev.nucleusframework.tray.utils` |
+| `isMenuBarInDarkMode()` | Identique, dans `dev.nucleusframework.tray.utils` |
+| `TrayApp(…)`, `TrayAppState`, `rememberTrayAppState`, `TrayWindowDismissMode` | Identiques, dans `dev.nucleusframework.tray.app` ([Applications de zone de notification](/docs/os/tray/tray-app)) |
+| `getTrayPosition()`, `TrayPosition` | Identiques, dans `dev.nucleusframework.tray.app` |
+| `getTrayWindowPosition(windowWidth, windowHeight, …)` | Identique, dans `dev.nucleusframework.tray.app` |
+| `allowComposeNativeTrayLogging`, `composeNativeTrayLoggingLevel` | `allowNucleusRuntimeLogging`, `nucleusLoggingLevel` de `core-runtime` (`dev.nucleusframework.core.runtime.tools`). Les logs du tray passent par le logger JUL `dev.nucleusframework.tray` |
+| `SingleInstanceManager` (1.x) | Intégré à `nucleusApplication`. Réagissez à un second lancement avec `SingleInstanceRestoreEffect` ([Instance unique](/docs/lifecycle/single-instance)) |
+| `MacOSWindowManager` (afficher / masquer dans le Dock) | Pas d'équivalent direct. Pour une application de zone de notification, `nucleusApplication(dockIconFollowsWindows = true)` la garde hors du Dock ([Applications de zone de notification](/docs/os/tray/tray-app#masquer-licône-du-dock-sur-macos)) |
+
+### Sans équivalent public
+
+Ces classes étaient publiques dans ComposeNativeTray. Dans Nucleus, elles sont internes : `tray-app`
+s'en sert, et elles peuvent changer à chaque version.
+
+- `NativeTray`, le moteur du tray hors Compose. Il porte `@InternalNucleusTrayApi`, dont l'opt-in
+  est de niveau erreur. Utilisez les composables `Tray`.
+- `ComposableIconUtils`, `MenuContentHash`, `TrayClickTracker`, `AppIdProvider`,
+  `MacTrayInitializer` et `WindowsTrayInitializer`, eux aussi marqués `@InternalNucleusTrayApi`.
+- `LinuxTrayInitializer` et `MacOSMenuBarThemeDetector`, désormais `internal`. Pour le thème de
+  la barre de menus, appelez `isMenuBarInDarkMode()`, qui n'offre pas d'écouteur de changement.
+  Une icône `ImageVector` sans `tint` suit déjà le thème de la barre de menus.
+- `getTrayWindowPositionForInstance` reste publique, mais attend la clé d'instance que seul
+  `NativeTray` fournit. Utilisez `getTrayWindowPosition` ou `TrayApp`.
+
+## Changements de comportement
+
+Les appels restent les mêmes, mais les backends ont été réécrits pendant les tests du tray dans
+Nucleus. Voici ce qui peut se voir dans une application :
+
+- **Libellés littéraux.** `&` sous Windows et `_` sous Linux ne sont plus lus comme des
+  mnémoniques, et un libellé `-` est un élément, pas un séparateur. Utilisez `Divider()` pour les
+  séparateurs.
+- **Trays indépendants.** Plusieurs trays cohabitent sur chaque OS. Sous Linux, l'ancien backend
+  ne laissait vivre qu'un tray à la fois. Sous Linux et Windows, libérer un tray supprimait les
+  callbacks de menu des autres.
+- **Des callbacks à jour.** Un clic, `primaryAction` et `onMenuOpened` exécutent les dernières
+  lambdas, et une nouvelle lambda à chaque recomposition ne reconstruit plus le tray.
+- **Changements fusionnés.** Une rafale de mises à jour atteint le tray natif dans l'ordre et se
+  réduit au dernier état, et la libération est définitive : aucune mise à jour tardive ne fait
+  réapparaître l'icône.
+- **Cache d'icônes plafonné.** Les rendus identiques partagent un fichier, et 64 fichiers au plus
+  sont gardés. Relevez le plafond avec `-Dnucleus.tray.iconCacheSize=<n>`.
+- **GNOME.** L'extension AppIndicator ouvre le menu sur un simple clic et appelle
+  `primaryAction` sur un double clic : la popup d'un `TrayApp` s'ouvre donc sur un double clic.
+  Sans menu, un simple clic ne fait rien. L'application ne reçoit jamais le simple clic.
+- **Linux, `primaryAction`.** L'ancien backend déclarait toujours l'élément comme un simple
+  menu : les hôtes ouvraient le menu et n'appelaient jamais l'action principale. Avec une
+  `primaryAction`, l'élément demande désormais à l'hôte de l'appeler au clic (sauf sous GNOME,
+  voir plus haut).
+- **Ancrage de TrayApp.** Plusieurs `TrayApp` ancrent chacun leur popup à leur propre icône. Sous
+  macOS, une popup visible suit son icône quand d'autres éléments de la barre de menus
+  apparaissent ou disparaissent.
+- **Wayland.** Dans une session Wayland sous Linux, un clic sur le bureau, la barre supérieure ou
+  une fenêtre Wayland n'atteint pas la popup : `TrayWindowDismissMode.AUTO` ne la ferme donc pas.
+  Elle se ferme depuis l'icône, avec `hide()` ou par votre code.
+
+## Mettre à jour les règles de build
+
+- **ProGuard.** L'ancien README demandait des règles `-keep` pour JNA et
+  `dev.nucleusframework.composenativetray.**`. Ce package n'existe plus, et le tray passe par JNI,
+  pas par JNA. Si vous gardez une règle pour le tray, faites-la pointer sur
+  `dev.nucleusframework.tray.**`.
+- **GraalVM.** `nucleus.tray` embarque ses métadonnées d'accessibilité dans le JAR : supprimez
+  celles que vous aviez copiées pour les classes `composenativetray`.
+
+## Liste de contrôle
+
+1. `composenativetray` / `composenativetray-app` remplacés par `nucleus.tray` /
+   `nucleus.tray-app`, à la version de Nucleus.
+2. Chaque import `dev.nucleusframework.composenativetray` (ou `com.kdroid.composetray`) remplacé.
+3. `TrayApp` appelé dans `nucleusApplication { }`, et le reste de l'application porté vers
+   Nucleus 3.0.
+4. Libellés du menu vérifiés : pas de mnémonique `&` ou `_`, `Divider()` au lieu de `-`.
+5. Appels à `dispose()` dans les menus remplacés par un `if` ou par `exitApplication()`.
+6. Plus aucun usage de `NativeTray` ni des autres classes internes.
+7. Logs passés à `allowNucleusRuntimeLogging` / `nucleusLoggingLevel`.
+8. Règles ProGuard et GraalVM de `composenativetray` supprimées ou réorientées.
+9. Clics testés sur chaque OS, y compris le double clic sous GNOME.
+
+## Et ensuite
+
+- [Zone de notification](/docs/os/tray) : sources d'icône, clics et comportement par plateforme.
+- [DSL du menu](/docs/os/tray/menu) : éléments, éléments à cocher, sous-menus et raccourcis.
+- [Applications de zone de notification](/docs/os/tray/tray-app) : la popup ancrée à l'icône.
+- [Migrer de Nucleus 2.x vers 3.0](/docs/migrate/from-2.x) : le reste des changements de 3.0.
