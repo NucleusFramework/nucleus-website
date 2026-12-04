@@ -130,6 +130,8 @@ export const showcaseT = {
   more: { en: 'Also in the native window:', fr: 'Aussi dans la fenêtre native :' } as Bi<string>,
   modulesLine: { en: 'Nucleus modules in:', fr: 'Modules Nucleus dans :' } as Bi<string>,
   gives: { en: 'What these apps give their users with the native window:', fr: 'Ce que la fenêtre native apporte aux utilisateurs de ces apps :' } as Bi<string>,
+  prev: { en: 'Previous apps', fr: 'Apps précédentes' } as Bi<string>,
+  next: { en: 'More apps', fr: 'Plus d\'apps' } as Bi<string>,
   perks: [
     { label: { en: 'Touchscreens', fr: 'Écrans tactiles' }, docs: 'input/pen-stylus' },
     { label: { en: 'Trackpad gestures', fr: 'Gestes du trackpad' }, docs: 'input/trackpad-gestures' },
@@ -138,8 +140,10 @@ export const showcaseT = {
   ] as Array<{ label: Bi<string>; docs: string }>,
   kinds: {
     ketch: { en: 'Download manager', fr: 'Gestionnaire de téléchargements' },
+    lightshare: { en: 'Cross-platform file transfer', fr: 'Transfert de fichiers multiplateforme' },
     pipixiv: { en: 'Pixiv client', fr: 'Client Pixiv' },
     spotube: { en: 'Music player', fr: 'Lecteur de musique' },
+    metrolist: { en: 'YouTube Music client', fr: 'Client YouTube Music' },
     qplayer: { en: 'Music player', fr: 'Lecteur de musique' },
     hammer: { en: 'Writing app for novelists', fr: 'Éditeur pour romanciers' },
     zonepane: { en: 'Client for Mastodon, Bluesky and Misskey', fr: 'Client Mastodon, Bluesky et Misskey' },
