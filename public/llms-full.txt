@@ -1004,6 +1004,1084 @@ what each feature adds over Compose Desktop.
 
 ---
 
+# Migrate from ComposeNativeTray
+
+URL: https://nucleusframework.dev/en/docs/migrate/from-compose-native-tray
+
+Move an app from the ComposeNativeTray library to the Nucleus tray and tray-app modules. Swap the Maven coordinates and the imports, and review the few API and behavior changes.
+
+Move an app from the ComposeNativeTray library (`composenativetray` and `composenativetray-app`)
+to the Nucleus `tray` and `tray-app` modules. For most apps it is a dependency swap and a
+search-and-replace of the imports: the `Tray` composables, the menu DSL and `TrayApp` keep their
+signatures.
+
+Its code moved into the Nucleus repository. Bug fixes and new tray features land in Nucleus, in
+the `tray` and `tray-app` modules, under the Nucleus version.
+
+## Why the code moved
+
+ComposeNativeTray already depended on Nucleus: `composenativetray` on `core-runtime` and
+`darkmode-detector`, and `TrayApp` on `nucleus-application` and the window runtime. Each Nucleus
+release meant a matching tray release, from a second repository with its own CI.
+
+In the Nucleus repository, the tray, the windows, the packaging and the other modules are built,
+tested and released together:
+
+- One version. `nucleus.tray` and `nucleus.tray-app` always match the `nucleus-application` and
+  window runtime you use.
+- One CI pipeline. Each pull request runs the Linux tray torture suites (seeded menu fuzzing,
+  many trays at once, panel restarts, disposal races, leaked threads and bus names) and the
+  `TrayApp` end-to-end tests against a real Nucleus application under a headless X server. The
+  same kind of suites cover Windows and macOS (`./gradlew :tray:test` on those systems), and a
+  local suite checks the tray against GNOME's real AppIndicator host in a headless GNOME Shell.
+- The same rules as the rest of Nucleus: JNI only, `java.util.logging`, GraalVM metadata in the
+  JAR, and a public API checked for binary compatibility.
+
+These suites found and fixed bugs in the old backends, listed in [Behavior changes](#behavior-changes).
+
+## You don't need the whole framework
+
+Nucleus is modular: each module is a separate artifact with its own small set of dependencies.
+`nucleus.tray` brings only `core-runtime` and `darkmode-detector`, not the window runtime and not
+`nucleusApplication`: a Compose Desktop app keeps its own `application { }` and its own windows and
+adds a tray, nothing more. Only `TrayApp` asks for more, because its popup is a window: it runs in
+a `nucleusApplication`.
+
+## Before you start
+
+- Find your ComposeNativeTray version. This page covers 2.1.x, the last line. The import and
+  `TrayApp` tables also list what changed from 2.0.x and 1.x.
+- Use Compose Multiplatform 1.13 or later and JDK 17 or later, as Nucleus 3.0 requires.
+- If you use `TrayApp`, your app moves to Nucleus 3.0 at the same time, since `tray-app` brings
+  `nucleus-application` 3.0. Read [Migrate from Nucleus 2.x](/docs/migrate/from-2.x) for the
+  application and window changes. A JetBrains Compose Desktop app reads
+  [Migrate from JetBrains Compose Desktop](/docs/migrate/from-jb-compose).
+
+## Replace the dependency
+
+| ComposeNativeTray | Nucleus |
+| --- | --- |
+| `dev.nucleusframework:composenativetray` (2.x) | `dev.nucleusframework:nucleus.tray` |
+| `dev.nucleusframework:composenativetray-app` (2.1.x) | `dev.nucleusframework:nucleus.tray-app` |
+| `io.github.kdroidfilter:composenativetray` (1.x) | `dev.nucleusframework:nucleus.tray`, plus `nucleus.tray-app` for `TrayApp` |
+
+```diff title="build.gradle.kts"
+ dependencies {
+-    implementation("dev.nucleusframework:composenativetray:<tray-version>")
+-    implementation("dev.nucleusframework:composenativetray-app:<tray-version>")
++    implementation("dev.nucleusframework:nucleus.tray:<version>")
++    // Only if you use TrayApp
++    implementation("dev.nucleusframework:nucleus.tray-app:<version>")
+ }
+```
+
+`<version>` is the Nucleus version, 3.0.0 or later. `tray-app` brings `tray` and
+`nucleus-application` as API dependencies, so `tray-app` alone is enough for an app with a
+`TrayApp`.
+
+`tray` depends on neither `nucleus-application` nor the window runtime, so a daemon or an app
+without Nucleus windows can use it. Inside a Nucleus app, call `Tray` from `nucleusApplication { }`:
+Compose Desktop's AWT `Window` and `Tray` do not work there.
+
+## Replace the imports
+
+The `.api` and `.impl` segments are gone, `composenativetray` becomes `tray`, and `trayapp`
+becomes `tray.app`:
+
+| ComposeNativeTray | Nucleus |
+| --- | --- |
+| `dev.nucleusframework.composenativetray.tray.api.Tray` | `dev.nucleusframework.tray.Tray` |
+| `dev.nucleusframework.composenativetray.menu.api.*` (`TrayMenuBuilder`, `ComposableTrayMenuScope`, `KeyShortcut`, `Key`) | `dev.nucleusframework.tray.menu.*` |
+| `dev.nucleusframework.composenativetray.utils.*` (`IconRenderProperties`, `isMenuBarInDarkMode`) | `dev.nucleusframework.tray.utils.*` |
+| `dev.nucleusframework.composenativetray.trayapp.*` (`TrayApp`, `TrayAppState`, `rememberTrayAppState`, `TrayWindowDismissMode`, `TrayPosition`, `getTrayPosition`, `getTrayWindowPosition`) | `dev.nucleusframework.tray.app.*` |
+| 2.0.x: `…composenativetray.tray.api.TrayApp`, `TrayAppState`, `TrayWindowDismissMode` | `dev.nucleusframework.tray.app.*` |
+| 2.0.x: `…composenativetray.utils.TrayPosition`, `getTrayPosition`, `getTrayWindowPosition` | `dev.nucleusframework.tray.app.*` |
+| 1.x: `com.kdroid.composetray.tray.api.Tray` | `dev.nucleusframework.tray.Tray` |
+| 1.x: `com.kdroid.composetray.tray.api.TrayApp`, `TrayAppState`, `TrayWindowDismissMode` | `dev.nucleusframework.tray.app.*` |
+| 1.x: `com.kdroid.composetray.menu.api.*` | `dev.nucleusframework.tray.menu.*` |
+| 1.x: `com.kdroid.composetray.utils.TrayPosition`, `getTrayPosition`, `getTrayWindowPosition` | `dev.nucleusframework.tray.app.*` |
+| 1.x: `com.kdroid.composetray.utils.IconRenderProperties`, `isMenuBarInDarkMode` | `dev.nucleusframework.tray.utils.*` |
+
+```diff
+-import dev.nucleusframework.composenativetray.tray.api.Tray
+-import dev.nucleusframework.composenativetray.menu.api.KeyShortcut
+-import dev.nucleusframework.composenativetray.utils.isMenuBarInDarkMode
+-import dev.nucleusframework.composenativetray.trayapp.TrayApp
+-import dev.nucleusframework.composenativetray.trayapp.rememberTrayAppState
++import dev.nucleusframework.tray.Tray
++import dev.nucleusframework.tray.menu.KeyShortcut
++import dev.nucleusframework.tray.utils.isMenuBarInDarkMode
++import dev.nucleusframework.tray.app.TrayApp
++import dev.nucleusframework.tray.app.rememberTrayAppState
+```
+
+## Port the code
+
+Coming from 2.1.x, the code itself does not change. Every `Tray` overload keeps its parameters:
+`icon` as an `ImageVector` (with `tint`), a `Painter` or a `DrawableResource`, `iconContent`,
+`windowsIcon` with `macLinuxIcon`, then `iconRenderProperties`, `tooltip`, `primaryAction`,
+`onMenuOpened` and the menu. `Item`, `CheckableItem`, `SubMenu`, `Divider` and `KeyShortcut`
+take the same arguments.
+
+### A tray with a menu
+
+```diff
+-import dev.nucleusframework.composenativetray.tray.api.Tray
++import dev.nucleusframework.tray.Tray
+
+ fun main() = nucleusApplication {
+     Tray(
+         icon = Icons.Default.Favorite,
+         tooltip = "My App",
+         primaryAction = { showWindow() },
+     ) {
+         Item(label = "Settings") { openSettings() }
+         Divider()
+         Item(label = "Quit") { exitApplication() }
+     }
+ }
+```
+
+### Checkable items and submenus
+
+The menu lambda is `@Composable`: it reads state, and the native menu follows each change.
+
+```kotlin
+var notifications by remember { mutableStateOf(true) }
+var advanced by remember { mutableStateOf(false) }
+
+Tray(icon = Icons.Default.Settings, tooltip = "Settings") {
+    CheckableItem(
+        label = "Notifications",
+        checked = notifications,
+        onCheckedChange = { notifications = it },
+    )
+    SubMenu(label = "Options") {
+        Item(label = "Option 1") { }
+        SubMenu(label = "Advanced") {
+            CheckableItem(label = "Verbose", checked = advanced, onCheckedChange = { advanced = it })
+        }
+    }
+}
+```
+
+Only the imports change. Two checkable items may now share a label: each one toggles alone.
+
+### Icon and tooltip updates
+
+Pass state to `icon` and `tooltip`, as before. A change that keeps the same icon skips the icon
+render, so a menu-only or tooltip-only change applies at once.
+
+```kotlin
+var unread by remember { mutableStateOf(0) }
+
+Tray(
+    icon = if (unread > 0) Icons.Default.MarkEmailUnread else Icons.Default.Email,
+    tooltip = if (unread > 0) "$unread unread" else "No new mail",
+) {
+    Item(label = "Mark all read") { unread = 0 }
+}
+```
+
+### TrayApp
+
+From 2.1.x, `TrayApp`, `rememberTrayAppState` and `TrayAppState` keep their signatures. Only
+the imports change:
+
+```diff
+-import dev.nucleusframework.composenativetray.trayapp.TrayApp
+-import dev.nucleusframework.composenativetray.trayapp.TrayWindowDismissMode
+-import dev.nucleusframework.composenativetray.trayapp.rememberTrayAppState
++import dev.nucleusframework.tray.app.TrayApp
++import dev.nucleusframework.tray.app.TrayWindowDismissMode
++import dev.nucleusframework.tray.app.rememberTrayAppState
+
+ fun main() = nucleusApplication {
+     val state = rememberTrayAppState(
+         initialWindowSize = DpSize(300.dp, 420.dp),
+         initialDismissMode = TrayWindowDismissMode.AUTO,
+     )
+     TrayApp(
+         state = state,
+         icon = Icons.Default.Dashboard,
+         tooltip = "Quick settings",
+         menu = {
+             Item("Toggle popup") { state.toggle() }
+             Divider()
+             Item("Quit") { exitApplication() }
+         },
+     ) {
+         Text("Quick settings")
+     }
+ }
+```
+
+Coming from 1.x, also:
+
+| 1.x | Nucleus |
+| --- | --- |
+| `ApplicationScope.TrayApp` inside Compose Desktop's `application { }` | `NucleusApplicationScope.TrayApp` inside `nucleusApplication { }` |
+| `@OptIn(ExperimentalTrayAppApi::class)` | Remove it: `TrayApp` needs no opt-in |
+| `content: @Composable DialogWindowScope.() -> Unit` | `content: @Composable () -> Unit`: the popup is no `DialogWindow`, so code that used the `window` of that scope needs another way |
+| `transparent = …` | Removed: on Windows and macOS the popup is always a transparent native panel |
+
+`undecorated`, `resizable`, `windowsTitle` and `windowIcon` only apply to the fallback window of a
+Linux Wayland session without XWayland. See [Tray apps](/docs/os/tray/tray-app).
+
+### Remove the icon
+
+The icon stays while `Tray` or `TrayApp` is in the composition. Take it out with an `if`, or end
+the app with `exitApplication()`:
+
+```diff
+ Tray(icon = Icons.Default.Favorite, tooltip = "My App") {
+     Item(label = "Exit") {
+-        dispose()
+-        exitProcess(0)
++        exitApplication()
+     }
+ }
+```
+
+`dispose()` is still in the menu DSL, but it does nothing, as it already did in the composable
+menu of 2.x. A `Tray` that leaves the composition is disposed for good; bringing it back creates a
+new tray.
+
+## API mapping
+
+| ComposeNativeTray | Nucleus |
+| --- | --- |
+| `Tray(…)`, every overload | `Tray(…)`, same parameters ([System tray](/docs/os/tray)) |
+| `Tray(iconPath, windowsIconPath, …)`, deprecated | Still there and still deprecated. Use `iconContent` or a `DrawableResource` |
+| `Item`, `CheckableItem`, `SubMenu`, `Divider` | Same ([Tray menu DSL](/docs/os/tray/menu)) |
+| `KeyShortcut`, `Key` | Same, in `dev.nucleusframework.tray.menu` |
+| `IconRenderProperties.forCurrentOperatingSystem`, `withoutScalingAndAliasing`, `forMenuItem` | Same, in `dev.nucleusframework.tray.utils` |
+| `isMenuBarInDarkMode()` | Same, in `dev.nucleusframework.tray.utils` |
+| `TrayApp(…)`, `TrayAppState`, `rememberTrayAppState`, `TrayWindowDismissMode` | Same, in `dev.nucleusframework.tray.app` ([Tray apps](/docs/os/tray/tray-app)) |
+| `getTrayPosition()`, `TrayPosition` | Same, in `dev.nucleusframework.tray.app` |
+| `getTrayWindowPosition(windowWidth, windowHeight, …)` | Same, in `dev.nucleusframework.tray.app` |
+| `allowComposeNativeTrayLogging`, `composeNativeTrayLoggingLevel` | `allowNucleusRuntimeLogging`, `nucleusLoggingLevel` from `core-runtime` (`dev.nucleusframework.core.runtime.tools`). Tray logs go to the `dev.nucleusframework.tray` JUL logger |
+| 1.x `SingleInstanceManager` | Built into `nucleusApplication`. React to a second launch with `SingleInstanceRestoreEffect` ([Single instance](/docs/lifecycle/single-instance)) |
+| `MacOSWindowManager` (Dock show / hide) | No direct equivalent. For a tray app, `nucleusApplication(dockIconFollowsWindows = true)` keeps the app out of the Dock ([Tray apps](/docs/os/tray/tray-app#hide-the-dock-icon-on-macos)) |
+
+### No public equivalent
+
+These were public in ComposeNativeTray. In Nucleus they are internal: `tray-app` uses them, and
+they can change in any release.
+
+- `NativeTray`, the non-composable tray engine. It is marked `@InternalNucleusTrayApi`, whose
+  opt-in level is an error. Use the `Tray` composables.
+- `ComposableIconUtils`, `MenuContentHash`, `TrayClickTracker`, `AppIdProvider`,
+  `MacTrayInitializer` and `WindowsTrayInitializer`, also marked `@InternalNucleusTrayApi`.
+- `LinuxTrayInitializer` and `MacOSMenuBarThemeDetector`, now `internal`. For the menu bar theme,
+  call `isMenuBarInDarkMode()`; it has no change listener. An `ImageVector` icon without `tint`
+  already follows the menu bar theme.
+- `getTrayWindowPositionForInstance` is still public, but it takes the instance key that only
+  `NativeTray` gives. Use `getTrayWindowPosition` or `TrayApp`.
+
+## Behavior changes
+
+The calls are the same, but the backends were rewritten while the tray was being tested in
+Nucleus. These changes can show in an app:
+
+- **Labels are literal.** `&` on Windows and `_` on Linux are no longer read as mnemonics, and a
+  `-` label is an item, not a separator. Use `Divider()` for separators.
+- **Each tray is independent.** Several trays live side by side on every OS. On Linux, the old
+  backend let only one tray live at a time. On Linux and Windows, disposing one tray dropped the
+  menu callbacks of the others.
+- **Callbacks see current state.** A click, `primaryAction` and `onMenuOpened` run the latest
+  lambdas, and a new lambda on each recomposition no longer rebuilds the tray.
+- **Changes are conflated.** A burst of updates reaches the native tray in order and collapses to
+  the newest state, and disposal is final: no late update can bring the icon back.
+- **Icons render to a capped cache.** Identical renders share a file, and at most 64 files are
+  kept. Raise the cap with `-Dnucleus.tray.iconCacheSize=<n>`.
+- **GNOME.** The AppIndicator extension opens the menu on a single click and calls
+  `primaryAction` on a double click, so a `TrayApp` popup opens on a double click. With no menu,
+  a single click does nothing. The app never receives the single click.
+- **Linux, `primaryAction`.** The old backend always marked the item as menu only, so hosts
+  opened the menu and never called the primary action. With a `primaryAction`, the item now asks
+  the host to call it on a click (GNOME aside, see above).
+- **TrayApp anchoring.** Several `TrayApp`s each anchor their popup to their own icon. On macOS a
+  visible popup follows its icon when other menu bar items come or go.
+- **Wayland.** In a Linux Wayland session, a click on the desktop, the top bar or a Wayland window
+  does not reach the popup, so `TrayWindowDismissMode.AUTO` does not close it there. It closes
+  from the icon, from `hide()` or from your code.
+
+## Update the build rules
+
+- **ProGuard.** The old README asked for keep rules on JNA and
+  `dev.nucleusframework.composenativetray.**`. That package no longer exists, and the tray uses JNI,
+  not JNA. If you keep a rule for the tray, point it at `dev.nucleusframework.tray.**`.
+- **GraalVM.** `nucleus.tray` ships its reachability metadata in the JAR, so remove any metadata
+  you copied for the `composenativetray` classes.
+
+## Checklist
+
+1. `composenativetray` / `composenativetray-app` replaced with `nucleus.tray` /
+   `nucleus.tray-app` at the Nucleus version.
+2. Every `dev.nucleusframework.composenativetray` (or `com.kdroid.composetray`) import replaced.
+3. `TrayApp` called inside `nucleusApplication { }`, and the rest of the app ported to
+   Nucleus 3.0.
+4. Menu labels checked: no `&` or `_` mnemonics, `Divider()` instead of `-`.
+5. `dispose()` calls in menus replaced with an `if` or `exitApplication()`.
+6. No use of `NativeTray` or the other internal classes.
+7. Logging switched to `allowNucleusRuntimeLogging` / `nucleusLoggingLevel`.
+8. ProGuard and GraalVM rules for `composenativetray` removed or retargeted.
+9. Clicks tested on each OS, including a double click under GNOME.
+
+## What's next
+
+- [System tray](/docs/os/tray): icon sources, clicks, and platform behavior.
+- [Tray menu DSL](/docs/os/tray/menu): items, checkable items, submenus and shortcuts.
+- [Tray apps](/docs/os/tray/tray-app): the popup anchored to the icon.
+- [Migrate from Nucleus 2.x](/docs/migrate/from-2.x): the rest of the 3.0 changes.
+
+---
+
+# Migrate from ComposeMediaPlayer
+
+URL: https://nucleusframework.dev/en/docs/migrate/from-compose-media-player
+
+Move an app from ComposeMediaPlayer to the Nucleus media modules. Swap the coordinates and the package, run desktop video under nucleusApplication, and adapt the few APIs that were renamed or removed.
+
+ComposeMediaPlayer (`io.github.kdroidfilter:composemediaplayer` and `composemediaplayer-audio`)
+now lives in the Nucleus repository as the [media modules](/docs/media). Most of its API is
+unchanged: the same `VideoPlayerState`, `VideoPlayerSurface` and `AudioPlayer`, under a new
+package. This page lists what you change and what behaves differently.
+
+Its code moved. Nucleus imported it from `kdroidFilter/ComposeMediaPlayer` (MIT, same author) and
+rebuilt it: one implementation of the player shared by every platform instead of six, with only
+the decoding engine left per platform. New work happens in Nucleus.
+
+## Why the code moved
+
+The player now builds on other parts of Nucleus. On the desktop, the video is a
+[`TextureView`](/docs/native-content/texture-view) of the Nucleus window runtime: the decoder's GPU
+texture is composited in the Compose scene without a CPU copy, and the fullscreen player is a
+Nucleus window. In one repository, the player, the window runtime, the packaging and the other
+modules are built, tested and released together:
+
+- **One version.** Every module ships with the same Nucleus version, so the player always matches
+  the window runtime it renders through.
+- **One CI pipeline.** It builds the natives of every platform (Windows, macOS, Linux, x64 and
+  arm64) and publishes every target (JVM, Android, iOS, JS, Wasm) in the same release.
+- **One conformance suite.** The same scenarios check each engine against the same rules: frame
+  read back from the screen, exact positions, state traces.
+
+A change to the window runtime that would break the video surface fails in the same pull request.
+
+## What's new
+
+ComposeMediaPlayer covered the basics: open, play, pause, seek, volume, loop, speed, fullscreen,
+picture-in-picture, external subtitles and metadata. The Nucleus media modules add far more, on
+every platform unless [Platform support](/docs/media/platform-support) says otherwise:
+
+- **[Playback](/docs/media/playback)**: playlists, exact or key-frame seek modes, speed with or
+  without pitch, skipped silences, a loudness boost and an equalizer, playback stats.
+- **[Streaming](/docs/media/streaming)**: HLS on every platform, MPEG-DASH and Smooth Streaming,
+  live streams with a DVR window, audio languages and video variants to choose from, in-stream
+  subtitles, request headers (tokens, cookies) on every request, timed metadata.
+- **[Offline](/docs/media/offline)**: download files and HLS for offline playback with
+  `MediaDownloads`, with progress.
+- **[System media controls](/docs/media/system-session)** with `media-session`: lock screen,
+  notification and background playback on Android, Now Playing on macOS and iOS, SMTC on Windows,
+  MPRIS on Linux.
+- **[Thumbnails](/docs/media/video)**: `loadVideoThumbnail` reads a frame at a position, without
+  a player.
+- **[Audio](/docs/media/audio)**: `AudioPlayer` runs on the same engine as the video, so it plays
+  what the video player plays and behaves the same way.
+- **Behaviour you can rely on**: one implementation shared by every platform, checked by the same
+  conformance scenarios: the frame shown after a seek is the frame asked for, a failed media no
+  longer blocks the next one, rotated videos are upright, and the desktop composites the video on
+  the GPU without copying frames on the CPU.
+
+## You don't need the whole framework
+
+Nucleus is modular: each media module is a separate artifact, and only one case needs the rest of
+Nucleus.
+
+- **Android, iOS and the web**: the media modules are a library like any other. No Nucleus
+  application, plugin or window.
+- **Audio on the desktop**: `audio-player` (and `media-engine`) work in any JVM app, Compose
+  Desktop included.
+- **Video on the desktop** is the exception: it needs Nucleus windows (`nucleusApplication`).
+  The video is a GPU texture composited in the Compose scene by the Nucleus window runtime, so
+  it scales, clips, blurs and draws under Compose content like any other node, without copying a
+  frame on the CPU. Doing the same on AWT, the backend of Compose Desktop's windows, took hack
+  after hack (a heavyweight `SwingPanel` that Compose cannot draw over, or a CPU copy of every
+  frame into a bitmap), each one paid for in performance, and too much to keep working alone.
+  The Nucleus window runtime is built for this kind of use.
+
+## Before you start
+
+- **Compose Multiplatform 1.13 or later.** The web surface draws each frame through a WebGL texture
+  shared with Compose, which needs 1.13.
+- **Desktop video needs the Nucleus window runtime.** `VideoPlayerSurface` draws through
+  `TextureView`, which only renders inside a Nucleus window: in a Compose Desktop (AWT) `Window` it
+  shows an empty box. Run the app with `nucleusApplication` and Nucleus windows; see
+  [Migrate from JetBrains Compose Desktop](/docs/migrate/from-jb-compose). `audio-player` and
+  `media-engine` need no window runtime and work in any JVM app.
+- **Linux needs the system's GStreamer** (1.20 or later, with the base, good, bad and libav
+  plugins). The video player already used it; `AudioPlayer` now does too, instead of its own Rust
+  decoder (Rodio). It is not bundled: without it, opening a media reports an error.
+
+## Swap the dependencies
+
+| ComposeMediaPlayer | Nucleus | Use it for |
+| ------------------ | ------- | ---------- |
+| `io.github.kdroidfilter:composemediaplayer` | `dev.nucleusframework:nucleus.media-player` | Video: `VideoPlayerState`, `VideoPlayerSurface`, subtitles, fullscreen, picture-in-picture |
+| `io.github.kdroidfilter:composemediaplayer-audio` | `dev.nucleusframework:nucleus.audio-player` | Audio only: `AudioPlayer` |
+| `androidx.media3:media3-exoplayer-hls`, added by hand on Android | `dev.nucleusframework:nucleus.media-hls` | HLS (`.m3u8`) on Android and the web |
+| — | `dev.nucleusframework:nucleus.media-dash` | MPEG-DASH (`.mpd`) |
+| — | `dev.nucleusframework:nucleus.media-smoothstreaming` | Smooth Streaming (`.ism/Manifest`) |
+| — | `dev.nucleusframework:nucleus.media-session` | The system's media controls: lock screen, notification, Now Playing, SMTC |
+| — | `dev.nucleusframework:nucleus.media-engine` | The playback state without UI and `MediaDownloads`; the two players bring it |
+
+```diff title="build.gradle.kts"
+ kotlin {
+     sourceSets {
+         commonMain.dependencies {
+-            implementation("io.github.kdroidfilter:composemediaplayer:0.11.4")
+-            implementation("io.github.kdroidfilter:composemediaplayer-audio:0.11.4")
++            implementation("dev.nucleusframework:nucleus.media-player:<version>")
++            implementation("dev.nucleusframework:nucleus.audio-player:<version>")
++            // Optional: the streaming formats you play and the system's media controls
++            implementation("dev.nucleusframework:nucleus.media-hls:<version>")
++            implementation("dev.nucleusframework:nucleus.media-session:<version>")
+         }
+-        androidMain.dependencies {
+-            implementation("androidx.media3:media3-exoplayer-hls:<version>")
+-        }
++        jvmMain.dependencies {
++            // nucleusApplication and the Nucleus windows the desktop surface renders in
++            implementation("dev.nucleusframework:nucleus.nucleus-application:<version>")
++        }
+     }
+ }
+```
+
+Use Nucleus 3.0.0 or later. The modules cover the same targets as before: JVM desktop, Android,
+iOS (`iosArm64`, `iosSimulatorArm64`), JS and Wasm. Nucleus publishes no CocoaPods spec for them.
+
+## Update the imports
+
+Every package keeps its structure under a new root:
+
+| ComposeMediaPlayer | Nucleus | Holds |
+| ------------------ | ------- | ----- |
+| `io.github.kdroidfilter.composemediaplayer` | `dev.nucleusframework.mediaplayer` | `VideoPlayerState`, `VideoPlayerSurface`, `rememberVideoPlayerState`, `InitialPlayerState`, `VideoPlayerError`, `VideoMetadata`, `SubtitleTrack`, `AudioMode`, `CacheConfig`, `SurfaceType`, `AutoPipEffect` |
+| `io.github.kdroidfilter.composemediaplayer.subtitle` | `dev.nucleusframework.mediaplayer.subtitle` | `SrtParser`, `WebVttParser`, `SubtitleCue`, `SubtitleDisplay`, `ComposeSubtitleLayer` |
+| `io.github.kdroidfilter.composemediaplayer.util` | `dev.nucleusframework.mediaplayer.util` | `PipResult`, `PlatformFile.getUri()`, the logging switches |
+| `io.github.kdroidfilter.composemediaplayer.audio` | `dev.nucleusframework.mediaplayer.audio` | `AudioPlayer`, `AudioPlayerState`, `ErrorListener`, `rememberAudioPlayerLiveState` |
+| `…composemediaplayer.windows`, `.mac`, `.linux`, `.common`, `.jsinterop` | — | Removed: per-platform classes, see [Removed APIs](#removed-apis) |
+
+A search and replace of the root moves them all:
+
+```bash
+grep -rl 'io.github.kdroidfilter.composemediaplayer' --include='*.kt' src \
+  | xargs sed -i 's/io\.github\.kdroidfilter\.composemediaplayer/dev.nucleusframework.mediaplayer/g'
+```
+
+On macOS, write `sed -i ''`. What still fails to compile afterwards is on the lists below.
+
+## Move the video player
+
+The video API is the same: `rememberVideoPlayerState(audioMode, cacheConfig)`,
+`createVideoPlayerState()`, `openUri`, `openFile`, `openAsset`, `play`, `pause`, `stop`, `restart`,
+`seekTo`, `seekStart` / `seekFinished`, `sliderPos`, `volume`, `loop`, `playbackSpeed`,
+`onPlaybackEnded`, `onRestart`, `isLoading`, `error` / `clearError()`, `metadata`, the subtitle
+members, `isFullscreen` / `toggleFullscreen()`, the picture-in-picture members, `clearCache()` and
+`VideoPlayerSurface(playerState, modifier, contentScale, overlay)`. Common code changes its imports
+only:
+
+```diff
+-import io.github.kdroidfilter.composemediaplayer.InitialPlayerState
+-import io.github.kdroidfilter.composemediaplayer.VideoPlayerSurface
+-import io.github.kdroidfilter.composemediaplayer.rememberVideoPlayerState
++import dev.nucleusframework.mediaplayer.InitialPlayerState
++import dev.nucleusframework.mediaplayer.VideoPlayerSurface
++import dev.nucleusframework.mediaplayer.rememberVideoPlayerState
+
+ @Composable
+ fun Player(url: String) {
+     val player = rememberVideoPlayerState()
+     LaunchedEffect(url) { player.openUri(url, InitialPlayerState.PAUSE) }
+     VideoPlayerSurface(player, Modifier.fillMaxSize()) {
+         PlayerControls(player)
+     }
+ }
+```
+
+| Area | ComposeMediaPlayer | Nucleus |
+| ---- | ------------------ | ------- |
+| Create | `rememberVideoPlayerState()`, `createVideoPlayerState()` | Same |
+| Open | `openUri(uri, initializeplayerState)`, `openFile(platformFile)`, `openAsset(name)` | Same, plus `openUri(uri, headers)` and `setPlaylist(items)` |
+| Transport | `play()`, `pause()`, `stop()`, `restart()` | Same; `stop()` rewinds to 0 and keeps the media loaded on every platform |
+| Seek | `seekTo(0..1000)`, `seekStart` / `seekFinished` | Same, plus `seekMode` |
+| Volume, loop, speed | `volume`, `loop`, `playbackSpeed` (0.25 to 2) | Same; kept across opens |
+| End and loop events | `onPlaybackEnded`, `onRestart` | Same |
+| Errors | `error` (`CodecError`, `NetworkError`, `SourceError`, `UnknownError`), `clearError()` | Same classes; the next open plays normally after an error |
+| Metadata | `metadata` (`VideoMetadata`) | Same fields; a field the platform cannot report stays `null` |
+| Subtitles | `selectSubtitleTrack(SubtitleTrack(…))`, `subtitleTextStyle`, `subtitleBackgroundColor`, `disableSubtitles()` | Same; subtitles carried by a stream are [tracks](/docs/media/streaming) |
+| Fullscreen | `toggleFullscreen()`, `isFullscreen`; `openFullscreenWindow` (desktop), `openFullscreenView` (iOS) | `toggleFullscreen()` and `isFullscreen` on every platform |
+| Surface | `VideoPlayerSurface(playerState, modifier, contentScale, overlay)` | Same |
+| Android surface | `VideoPlayerSurface(…, surfaceType = SurfaceType.SurfaceView)` | Same |
+| Picture-in-picture | `isPipSupported`, `isPipEnabled`, `isPipActive`, `enterPip()`, `AutoPipEffect` | Same; see [Android picture-in-picture](#android-picture-in-picture) |
+| Cache | `CacheConfig`, `clearCache()` | Same (Android and iOS) |
+| Audio focus | `AudioMode`, `InterruptionMode` | Same (Android and iOS) |
+| Previews | `PreviewableVideoPlayerState` | Same |
+
+### Desktop: run under nucleusApplication
+
+A desktop video renders only inside a Nucleus window. Replace Compose Desktop's `application` and
+`Window`:
+
+```diff
+-import androidx.compose.ui.window.Window
+-import androidx.compose.ui.window.application
++import dev.nucleusframework.application.Window
++import dev.nucleusframework.application.nucleusApplication
+
+-fun main() = application {
++fun main(args: Array<String>) = nucleusApplication(args) {
+     Window(onCloseRequest = ::exitApplication, title = "Player") {
+         Player("https://example.com/movie.mp4")
+     }
+ }
+```
+
+The rest of the app's move (Gradle plugin, dialogs, tray) is in
+[Migrate from JetBrains Compose Desktop](/docs/migrate/from-jb-compose). In exchange, the video is
+ordinary Compose content: overlays, subtitles, `blur()`, clipping and `ContentScale.Crop` compose
+with it on Windows, macOS and Linux, with no `SwingPanel`.
+
+The fullscreen player is a Nucleus window in real fullscreen. Esc or closing it sets `isFullscreen`
+to `false`.
+
+### Android picture-in-picture
+
+The Android player class is now `AndroidVideoPlayerState`. Its companion holds the hooks that were
+on `DefaultVideoPlayerState`:
+
+```diff
+ class MainActivity : ComponentActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+-        DefaultVideoPlayerState.activity = WeakReference(this)
++        AndroidVideoPlayerState.activity = WeakReference(this)
+     }
+
+     override fun onPictureInPictureModeChanged(isInPipMode: Boolean, newConfig: Configuration) {
+         super.onPictureInPictureModeChanged(isInPipMode, newConfig)
+-        DefaultVideoPlayerState.onPictureInPictureModeChanged(isInPipMode)
++        AndroidVideoPlayerState.onPictureInPictureModeChanged(isInPipMode)
+     }
+ }
+```
+
+`VideoPlayerSurface` already applies `AutoPipEffect`: call it yourself only around a surface of your
+own. Picture-in-picture is still Android and iOS only.
+
+### Removed APIs
+
+| ComposeMediaPlayer | Nucleus |
+| ------------------ | ------- |
+| `WindowsVideoPlayerState`, `MacVideoPlayerState`, `LinuxVideoPlayerState` | `createVideoPlayerState()` / `rememberVideoPlayerState()`: one player on every platform |
+| `WindowsVideoPlayerSurface`, `MacVideoPlayerSurface`, `LinuxVideoPlayerSurface` | `VideoPlayerSurface` |
+| `openFullscreenWindow` (desktop), `openFullscreenView` (iOS), `FullscreenManager` (web) | `isFullscreen` / `toggleFullscreen()` |
+| `VideoPlayerStateRegistry` (desktop, iOS) | Nothing: the fullscreen surface reads the same state |
+| `Modifier.videoRatioClip` (web) | Nothing: the web video is drawn by Compose, with no hole to cut in the canvas |
+| `DefaultVideoPlayerState.activity`, `DefaultVideoPlayerState.onPictureInPictureModeChanged` (Android) | `AndroidVideoPlayerState.activity`, `AndroidVideoPlayerState.onPictureInPictureModeChanged` |
+
+If you implement `VideoPlayerState` yourself (a fake for tests), it now also needs
+`val playback: MediaPlaybackState`, the playback underneath every player.
+
+### Behaviour that changed
+
+The player now follows one written contract on every platform, so a few platform-specific
+behaviours are gone:
+
+- **`stop()`** pauses and rewinds to exactly 0, the media stays loaded and frame 0 shows. Android
+  used to drop the media.
+- **After an error** the next open plays normally (#253). A decoder error on Android is reported
+  as an error instead of silently re-creating the player.
+- **Volume** applies at once, also while paused (iOS applied it only while playing).
+- **Metadata** reports only what the platform knows: iOS no longer reports 2 channels and 44.1 kHz
+  for every file. Sizes are the displayed ones, rotation applied (#202).
+- **Seeks** show the frame whose interval contains the target, also while paused (#139); paused,
+  the position is the start of the frame on screen.
+- **Loops** are the engine's own where it has one (Media Foundation, ExoPlayer, `<video loop>`), so
+  the restart is near gapless (#126).
+- **The web** updates `currentTime` every 100 ms instead of about once a second (#228), and no longer
+  retries a refused cross-origin media without CORS.
+- **Fullscreen on the web** is the browser's: leaving it with Esc or the browser's UI turns
+  `isFullscreen` off (#251).
+- **Windows** decodes through the Media Foundation media engine (no more CPU copies into Skia
+  bitmaps nor its own WASAPI renderer): WMV plays (#254), and a 24-bit / 96 kHz output device gets
+  audio (#269).
+- **Linux** accepts every `file:` URI form (#6), and `VideoMetadata.duration` is in milliseconds
+  (#153).
+
+See [Platform support](/docs/media/platform-support) for what each engine does differently.
+
+## Move the audio player
+
+`AudioPlayer` keeps its methods: `play(url, loop)`, `play()`, `pause()`, `stop()`,
+`seekTo(ms)`, `setVolume`, `setRate`, `currentPosition()`, `currentDuration()`,
+`currentPlayerState()`, `currentVolume()`, `setOnErrorListener`, `release()`, and
+`rememberAudioPlayerLiveState()`.
+
+```diff
+-import io.github.kdroidfilter.composemediaplayer.audio.ErrorListener
+-import io.github.kdroidfilter.composemediaplayer.audio.isPlaying
+-import io.github.kdroidfilter.composemediaplayer.audio.rememberAudioPlayerLiveState
++import dev.nucleusframework.mediaplayer.audio.rememberAudioPlayerLiveState
+
+ val live = rememberAudioPlayerLiveState()
+-live.player.setOnErrorListener(object : ErrorListener {
+-    override fun onError(message: String?) { println(message) }
+-})
+-if (live.player.isPlaying()) live.player.pause()
++live.player.setOnErrorListener { message -> println(message) }
++if (live.player.isPlaying) live.player.pause()
+```
+
+What changed:
+
+- **`isPlaying()`**, an extension function, is now the `isPlaying` property.
+- **`ErrorListener`** is a `fun interface`: pass a lambda. `setOnErrorListener(null)` stops the
+  calls.
+- **State reads are Compose state.** `state`, `positionMs`, `durationMs`, `volume`, `rate`, `error`
+  and `isPlaying` recompose as they change. `rememberAudioPlayerLiveState` no longer polls every
+  300 ms, and takes the same `AudioMode` and `CacheConfig` as the video player.
+- **`currentPlayerState()` and `currentVolume()`** no longer return `null`.
+- **`AudioPlayerState.PAUSED`** also covers stopped and ended; `IDLE` is no media (never opened,
+  failed or released).
+- **`stop()`** pauses and rewinds to 0 in every state.
+- **The desktop decodes with the OS**: Media Foundation on Windows, AVFoundation on macOS,
+  GStreamer on Linux, instead of Rodio. MP3, AAC (M4A), FLAC and WAV play on every platform; other
+  formats depend on the platform's decoders. `setRate` now works on the desktop.
+- **New**: `loop`, playlists (`play(items)`, `next()`, `previous()`, `skipTo()`, `repeatMode`,
+  `shuffle`), `tracks` and `selectTrack`, `isLive`. A video file plays without decoding its picture.
+
+## Streaming
+
+HLS played natively on the desktop and iOS, through a Media3 module you added on Android, and not
+at all on the web. Now each streaming format is a Nucleus module: add `media-hls`, `media-dash` or
+`media-smoothstreaming` and the players open its URLs on every platform where an engine supports
+it. `media-hls` brings `media3-exoplayer-hls` on Android and hls.js on the web, so drop your own
+Media3 HLS dependency. The desktop and iOS play HLS natively, with or without the module. See
+[Streaming](/docs/media/streaming).
+
+## Logging
+
+| ComposeMediaPlayer | Nucleus |
+| ------------------ | ------- |
+| `allowComposeMediaPlayerLogging` | `allowMediaPlayerLogging` |
+| `composeMediaPlayerLoggingLevel` | `mediaPlayerLoggingLevel` |
+| `ComposeMediaPlayerLoggingLevel.VERBOSE` … `ERROR` | `MediaPlayerLoggingLevel.VERBOSE` … `ERROR` (an enum) |
+
+The switches apply to Android, iOS and the web. On the desktop every message goes to
+`java.util.logging` under the `dev.nucleusframework.mediaplayer` logger, whose level your app
+controls; the switches are ignored there.
+
+## Checklist
+
+- Replace `composemediaplayer` and `composemediaplayer-audio` with `nucleus.media-player` and
+  `nucleus.audio-player`; add `media-hls`, `media-dash`, `media-smoothstreaming` or
+  `media-session` if you use them.
+- Remove `androidx.media3:media3-exoplayer-hls` if you added it for HLS: `media-hls` brings it.
+- Replace `io.github.kdroidfilter.composemediaplayer` with `dev.nucleusframework.mediaplayer`
+  in the imports.
+- Desktop: run under `nucleusApplication` with Nucleus windows, and use Compose Multiplatform
+  1.13 or later.
+- Linux: install GStreamer 1.20+ and its plugins, now also for `AudioPlayer`.
+- Replace the per-platform states, surfaces and fullscreen helpers with `VideoPlayerState`,
+  `VideoPlayerSurface` and `isFullscreen`.
+- Android: call `AndroidVideoPlayerState.activity` and
+  `AndroidVideoPlayerState.onPictureInPictureModeChanged` from the activity.
+- Audio: `isPlaying()` becomes `isPlaying`, `ErrorListener` becomes a lambda.
+- Rename the logging switches.
+- Check what depended on the old `stop()`, error or metadata behaviour.
+
+---
+
+# Migrate from ComposeNativeWebview
+
+URL: https://nucleusframework.dev/en/docs/migrate/from-compose-native-webview
+
+Move an app from the ComposeNativeWebview library to the Nucleus webview module. Swap the Maven coordinates, run the desktop WebView in a Nucleus window, and review the few API and behavior changes.
+
+Move an app from the ComposeNativeWebview library (`composewebview`) to the Nucleus
+[`webview` module](/docs/webview). Coming from 1.0.x, it is a dependency swap: the package is the
+same, `dev.nucleusframework.webview`, and `WebView`, `WebViewState`, `WebViewNavigator`, the
+settings, the cookie manager and the JS bridge keep their signatures. Coming from the
+1.0.0-alpha / beta builds (`io.github.kdroidfilter`, the Wry backend), the imports change too and
+the desktop WebView moves into a Nucleus window.
+
+Its code moved into the Nucleus repository. Bug fixes and new WebView features land in Nucleus, in
+the `webview` module, under the Nucleus version.
+
+## Why the code moved
+
+ComposeNativeWebview 1.0.x already depended on Nucleus: its desktop WebView is a `NativeView` of
+the Nucleus window runtime (`decorated-window-tao`, plus `core-runtime`). Each Nucleus release meant
+a matching WebView release, from a second repository with its own CI.
+
+In the Nucleus repository, the WebView, the window runtime it embeds into, the packaging and the
+other modules are built, tested and released together:
+
+- **One version.** `nucleus.webview` always matches the `window-runtime` and `nucleus-application`
+  you use. A change to `NativeView` that would break the WebView fails in the same pull request.
+- **One CI pipeline.** It builds the WebView natives of every platform (WebView2 on Windows x64
+  and ARM64, WKWebView on macOS, WebKitGTK on Linux x64 and aarch64) and publishes every target
+  (JVM, Android, iOS, Wasm) in the same release.
+- **The same rules as the rest of Nucleus**: JNI only, `java.util.logging` on the desktop, GraalVM
+  metadata in the JAR, a public API checked for binary compatibility.
+
+That makes the WebView far easier to maintain: one codebase, one release, and the people who
+change the window runtime see what it does to the WebView.
+
+## What's new
+
+The common API is the one of 1.0.3. The desktop backends were rewritten behind it, on rules found
+by a torture suite: each scenario runs a real `nucleusApplication` with real engines, drives it
+from other threads and with real input (posted window messages on Windows, `NSEvent`s on macOS, a
+uinput device on Linux), and checks the result from the page, the engine or the OS. What
+ComposeNativeWebview 1.0.3 did not do:
+
+- **Several WebViews in one window on Windows.** The old backend created a DirectComposition
+  target per view, and a window accepts only one: every WebView after the first failed. Views now
+  share one target per window.
+- **Load errors on the desktop.** `state.errorsForCurrentRequest` stayed empty on every desktop
+  backend
+  ([ComposeNativeWebview#69](https://github.com/NucleusFramework/ComposeNativeWebview/issues/69)).
+  macOS and Linux now report main-frame failures there, and a WebView2 that cannot be created lands
+  there too instead of leaving the state `Initializing` for good.
+- **Edit shortcuts.** ⌘X / ⌘C / ⌘V / ⌘A / ⌘Z / ⇧⌘Z work in the page on macOS instead of beeping
+  ([#68](https://github.com/NucleusFramework/ComposeNativeWebview/issues/68)), and Ctrl+Z /
+  Ctrl+Shift+Z / Ctrl+Y undo and redo on Linux, where WebKitGTK binds no undo key.
+- **Linux on X11.** The page shows instead of rendering black
+  ([#72](https://github.com/NucleusFramework/ComposeNativeWebview/issues/72)), and right clicks
+  open WebKit's menu without taking the app down
+  ([#45](https://github.com/NucleusFramework/ComposeNativeWebview/issues/45)).
+- **The JS bridge survives `location.hash` changes**
+  ([#42](https://github.com/NucleusFramework/ComposeNativeWebview/issues/42)).
+- **Text round-trips intact.** Strings cross JNI as UTF-16: emoji and other characters outside the
+  BMP, and U+0000, come back from `evaluateJavaScript`, the bridge and cookies as sent. The old
+  backends used modified UTF-8, and on Linux escaped every non-ASCII byte of script results and
+  cookie values.
+- **Profiles that persist where they should.** On Linux, views with the same data directory share
+  one cookie jar, kept on disk under `$XDG_DATA_HOME/<appId>/webkitgtk`; the old backend gave each
+  view a throwaway context. On Windows, the default profile is `%LOCALAPPDATA%\<appId>\WebView2`
+  instead of a folder next to `java.exe` (or inside Program Files once installed). On macOS 14+,
+  `dataDirectory` selects a website data store of its own; it was ignored.
+- **Pages keep their own background.** macOS and Linux no longer inject
+  `background-color: #fff !important` into every page.
+- **Large HTML.** On Windows, `loadHtml` loads pages past Chromium's 2 MiB URL limit.
+- **Robustness.** A JS bridge handler that throws is logged instead of closing the application. A
+  backend that cannot be created leaves an empty WebView instead of throwing inside composition. A
+  WebView moved under another parent, or recreated by a keyed list, gets a live backend instead of
+  the one its old composition just destroyed. Calls from any thread are marshalled to the engine's
+  thread (they failed silently or raced before), and every script, cookie and capture call is
+  answered exactly once, also when the view goes away.
+- **The web target, rebuilt.** The iframe is composed with Compose's own `HtmlElementView`: it is
+  placed and clipped like any composable (the old overlay was positioned by hand on
+  `document.body`, at `z-index: 1000`, and covered the UI when scrolled), Tab moves focus into and
+  out of a same-origin page, a URL loaded after HTML shows, and `wasmJSWebSettings.backgroundColor`
+  is a valid CSS colour.
+- **`captureImageBitmapOrNull()`** on the desktop decodes a capture into a Compose `ImageBitmap`
+  through Skia, with no AWT.
+
+Android and iOS keep the implementation of 1.0.3; only the bridge's exception handling changed
+there.
+
+## You don't need the whole framework
+
+Nucleus is modular: `nucleus.webview` is one artifact, and only one target needs the rest of
+Nucleus.
+
+- **Android, iOS and the web**: the WebView is a library like any other. It depends on Compose,
+  kotlinx.coroutines and kotlinx.serialization only: no Nucleus application, plugin or window.
+- **The desktop** is the exception: the WebView renders only inside a Nucleus window
+  (`nucleusApplication`). The page is a native view (WebView2, WKWebView, WebKitGTK) that the
+  Nucleus window runtime embeds as a `NativeView`: Compose places it, clips it, routes input to it
+  and draws over it (the `content` slot of `WebView`). Outside a Nucleus window there is no host
+  and the WebView stays an empty box.
+
+  ComposeNativeWebview's first desktop backend did it on AWT, the backend of Compose Desktop's
+  windows: a Rust Wry WebView, reached through UniFFI and JNA, attached as a child of a heavyweight
+  AWT canvas inside a `SwingPanel`. Compose could not draw over it, its bounds were pushed by a
+  16 ms Swing timer, another timer pumped Windows messages, focus was handed over by hand on click.
+  Each of those hacks cost performance and was too much to keep working alone, which is why 1.0.0
+  already moved to the Nucleus window runtime, built for this kind of embedding.
+
+## Before you start
+
+- Find your version. `dev.nucleusframework:composewebview` 1.0.0 to 1.0.3 is the Nucleus line
+  (same package). `io.github.kdroidfilter:composewebview` 1.0.0-alpha-01 to 1.0.0-beta-02 is the
+  Wry line (package `io.github.kdroidfilter.webview`).
+- Use Compose Multiplatform 1.13 or later and JDK 17 or later, as Nucleus 3.0 requires. On
+  Android, `minSdk` stays 21.
+- Your app moves to Nucleus 3.0 at the same time. 1.0.x ran on Nucleus 2.5 with
+  `nucleusApplication(backend = NucleusBackend.Tao)` and `decorated-window-tao`: read
+  [Migrate from Nucleus 2.x](/docs/migrate/from-2.x). A Wry-line app runs in a Compose Desktop
+  `Window`: read [Migrate from JetBrains Compose Desktop](/docs/migrate/from-jb-compose).
+
+## Replace the dependency
+
+| ComposeNativeWebview | Nucleus |
+| --- | --- |
+| `dev.nucleusframework:composewebview` (1.0.x) | `dev.nucleusframework:nucleus.webview` |
+| `io.github.kdroidfilter:composewebview` (alpha / beta) | `dev.nucleusframework:nucleus.webview` |
+| `io.github.kdroidfilter:wrywebview` (alpha / beta, brought by `composewebview`) | Removed: no Wry, UniFFI or JNA |
+| `dev.nucleusframework:nucleus.decorated-window-tao` (2.5, brought by `composewebview` 1.0.x) | `dev.nucleusframework:nucleus.window-runtime`, brought by `nucleus.webview` on the JVM |
+
+```diff title="build.gradle.kts"
+ kotlin {
+     sourceSets {
+         commonMain.dependencies {
+-            implementation("dev.nucleusframework:composewebview:1.0.3")
++            implementation("dev.nucleusframework:nucleus.webview:<version>")
+         }
+         jvmMain.dependencies {
+-            implementation("dev.nucleusframework:nucleus.nucleus-application:2.5.5")
++            // nucleusApplication and the Nucleus windows the desktop WebView renders in
++            implementation("dev.nucleusframework:nucleus.nucleus-application:<version>")
+         }
+     }
+ }
+```
+
+`<version>` is the Nucleus version, 3.0.0 or later. The artifact covers the same targets as
+before: JVM desktop, Android, iOS (`iosArm64`, `iosSimulatorArm64`) and Wasm (`wasmJs`). It brings
+its natives (`nucleus_webview` for each platform, plus `WebView2Loader.dll` on Windows) inside the
+JVM JAR.
+
+## Replace the imports
+
+From 1.0.x, nothing changes: the package is still `dev.nucleusframework.webview`. From the Wry
+line, replace the root:
+
+| ComposeNativeWebview | Nucleus |
+| --- | --- |
+| `io.github.kdroidfilter.webview.web.*` (`WebView`, `WebViewState`, `WebViewNavigator`, `LoadingState`, `WebContent`, …) | `dev.nucleusframework.webview.web.*` |
+| `io.github.kdroidfilter.webview.jsbridge.*` | `dev.nucleusframework.webview.jsbridge.*` |
+| `io.github.kdroidfilter.webview.cookie.*` | `dev.nucleusframework.webview.cookie.*` |
+| `io.github.kdroidfilter.webview.setting.*` | `dev.nucleusframework.webview.setting.*` |
+| `io.github.kdroidfilter.webview.request.*` | `dev.nucleusframework.webview.request.*` |
+| `io.github.kdroidfilter.webview.util.*` (`KLogger`, `KLogSeverity`) | `dev.nucleusframework.webview.util.*` |
+| `io.github.kdroidfilter.webview.wry.*` (`WryWebViewPanel`) | Removed |
+
+```bash
+grep -rl 'io.github.kdroidfilter.webview' --include='*.kt' src \
+  | xargs sed -i 's/io\.github\.kdroidfilter\.webview/dev.nucleusframework.webview/g'
+```
+
+On macOS, write `sed -i ''`.
+
+## Port the code
+
+### Desktop: run under nucleusApplication
+
+From 1.0.x, drop the `backend` argument; `nucleusApplication` has only the Tao runtime now:
+
+```diff
+ import dev.nucleusframework.application.DecoratedWindow
+-import dev.nucleusframework.application.NucleusBackend
+ import dev.nucleusframework.application.nucleusApplication
+
+-fun main() = nucleusApplication(backend = NucleusBackend.Tao) {
++fun main(args: Array<String>) = nucleusApplication(args) {
+     DecoratedWindow(onCloseRequest = ::exitApplication, title = "Browser") {
+         Browser("https://example.com")
+     }
+ }
+```
+
+From the Wry line, replace Compose Desktop's `application` and `Window` the same way:
+
+```diff
+-import androidx.compose.ui.window.Window
+-import androidx.compose.ui.window.application
++import dev.nucleusframework.application.Window
++import dev.nucleusframework.application.nucleusApplication
+
+-fun main() = application {
++fun main(args: Array<String>) = nucleusApplication(args) {
+     Window(onCloseRequest = ::exitApplication, title = "Browser") {
+         Browser("https://example.com")
+     }
+ }
+```
+
+The rest of the app's move (Gradle plugin, dialogs, tray) is in
+[Migrate from JetBrains Compose Desktop](/docs/migrate/from-jb-compose). The
+`--enable-native-access=ALL-UNNAMED` flag that Wry's JNA asked for came from that backend; check
+whether your other libraries still need it before you remove it.
+
+### State, navigator and content
+
+Unchanged. The same code compiles against `nucleus.webview`:
+
+```kotlin
+import dev.nucleusframework.webview.web.WebView
+import dev.nucleusframework.webview.web.rememberWebViewNavigator
+import dev.nucleusframework.webview.web.rememberWebViewState
+
+@Composable
+fun Browser(url: String) {
+    val state = rememberWebViewState(url) {
+        customUserAgentString = "MyApp/1.0"
+    }
+    val navigator = rememberWebViewNavigator()
+
+    Column(Modifier.fillMaxSize()) {
+        Row {
+            Button(onClick = { navigator.navigateBack() }, enabled = navigator.canGoBack) { Text("Back") }
+            Button(onClick = { navigator.reload() }) { Text("Reload") }
+            Button(onClick = { navigator.loadHtml("<h1>Hello</h1>") }) { Text("HTML") }
+        }
+        WebView(state, Modifier.weight(1f), navigator) {
+            // Compose drawn over the page: a loading bar, a dialog…
+            if (state.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
+}
+```
+
+### API mapping
+
+| Area | ComposeNativeWebview 1.0.x | Nucleus |
+| --- | --- | --- |
+| Composable | `WebView(state, modifier, navigator, webViewJsBridge, onCreated, onDispose, content)` | Same |
+| State | `rememberWebViewState(url, headers) { settings }`, `rememberWebViewStateWithHTMLData`, `rememberWebViewStateWithHTMLFile` | Same |
+| Observable state | `isLoading`, `loadingState`, `lastLoadedUrl`, `pageTitle`, `errorsForCurrentRequest` | Same; `errorsForCurrentRequest` now filled on macOS and Linux desktops |
+| Navigator | `rememberWebViewNavigator(requestInterceptor)`, `loadUrl(url, headers)`, `loadHtml`, `loadHtmlFile`, `navigateBack`, `navigateForward`, `reload`, `stopLoading`, `canGoBack`, `canGoForward` | Same |
+| JavaScript | `navigator.evaluateJavaScript(script) { result -> }` | Same |
+| JS bridge | `rememberWebViewJsBridge(navigator)`, `WebViewJsBridge(navigator, jsBridgeName)`, `IJsMessageHandler`, `JsMessage`, `processParams`, `dataToJsonString` | Same; a throwing handler is logged and its call dropped |
+| Cookies | `state.cookieManager.setCookie(url, Cookie(…))`, `getCookies`, `removeCookies`, `removeAllCookies` | Same |
+| Settings | `WebSettings` (`isJavaScriptEnabled`, `customUserAgentString`, `zoomLevel`, `backgroundColor`, `logSeverity`, …), `androidWebSettings`, `desktopWebSettings`, `iOSWebSettings`, `wasmJSWebSettings` | Same fields and defaults |
+| Interception | `RequestInterceptor`, `WebRequest`, `WebRequestInterceptResult.Allow` / `Reject` / `Modify` | Same |
+| Custom engine | `LocalWebViewFactory`, `WebViewFactoryParam`, `defaultWebViewFactory`, `NativeWebView` | Same |
+| Screenshot | `IWebView.captureScreenshotOrNull()` (bytes) | Same, plus `captureImageBitmapOrNull()` on the desktop |
+| Release | Leave the composition; `onDispose(nativeWebView)` | Same: there is no `dispose()` to call |
+
+A few common cases, which compile unchanged from 1.0.x:
+
+```kotlin
+// JS bridge: the page calls window.kmpJsBridge.callNative("echo", params, callback)
+val bridge = rememberWebViewJsBridge(navigator)
+LaunchedEffect(bridge) {
+    bridge.register(object : IJsMessageHandler {
+        override fun methodName() = "echo"
+        override fun handle(message: JsMessage, navigator: WebViewNavigator?, callback: (String) -> Unit) {
+            callback(message.params)
+        }
+    })
+}
+WebView(state, navigator = navigator, webViewJsBridge = bridge)
+
+// Cookies
+scope.launch {
+    state.cookieManager.setCookie("https://example.com", Cookie(name = "session", value = "abc"))
+    val cookies = state.cookieManager.getCookies("https://example.com")
+}
+
+// Desktop settings
+val state = rememberWebViewState(url) {
+    desktopWebSettings.dataDirectory = "/path/to/profile"
+    desktopWebSettings.enableDevtools = true
+}
+
+// Errors of the current request
+state.errorsForCurrentRequest.firstOrNull()?.let { error ->
+    Text("Could not load the page: ${error.description} (${error.code})")
+}
+```
+
+### Coming from the Wry line
+
+On top of the package, these changed between the alpha / beta builds and 1.0, and so differ in
+Nucleus:
+
+| Alpha / beta | Nucleus |
+| --- | --- |
+| `WebView(…, onCreated: () -> Unit, onDispose: () -> Unit)` | One overload taking `(NativeWebView) -> Unit`. A lambda such as `{ log("created") }` still compiles; a reference to a function without parameters does not |
+| `WebView(…, factory = …)` | Provide the factory through `LocalWebViewFactory` |
+| No overlay slot | `WebView(…) { content }` draws Compose over the page |
+| `desktopWebSettings.transparent = true` by default | `false` by default: the page sits on an opaque surface. Set it to `true` to see Compose content under the page |
+| — | `androidWebSettings.domStorageEnabled` |
+| `WryWebViewPanel` | Removed: use `WebView` |
+
+### Removed APIs
+
+| ComposeNativeWebview | Nucleus |
+| --- | --- |
+| `WindowsWebView2NativeWebView`, `MacOsWebKitNativeWebView`, `LinuxWebKitNativeWebView` (public on the JVM) | Internal. Use `NativeWebView`, which keeps its public methods, or a factory through `LocalWebViewFactory` |
+| `IWebView.toAwtImage()` (desktop, `BufferedImage`) | `IWebView.captureImageBitmapOrNull()`, a Compose `ImageBitmap`, or `captureScreenshotOrNull()` for the bytes |
+| `ComponentInfo`, `FocusSwitcher`, `Updater`, `LocalLayerContainer` (web) | Removed: Compose's `HtmlElementView` places the iframe |
+
+### Behavior changes
+
+- **Loading state.** `Finished` means the page exists: the desktop no longer reports a navigation
+  that has a URL but has not loaded yet as finished, so page scripts and the bridge are not called
+  too early. A `WebViewState` shown by a new WebView (moved, recreated) starts again from
+  `Initializing`.
+- **Data directories.** On Linux, cookies and storage now persist between runs by default, and
+  views share them per data directory; set `desktopWebSettings.incognito = true` for the old
+  throwaway behavior. On Windows, the default profile moved to `%LOCALAPPDATA%\<appId>\WebView2`:
+  cookies and storage saved by a 1.0.x build in the old default folder are not read. Set
+  `dataDirectory` to keep a folder of your own.
+- **Backgrounds.** On macOS and Linux a page without a background shows the WebView's background
+  colour instead of a forced white; a non-white or transparent background now applies on macOS.
+  Windows still paints opaque pages white.
+- **Navigation listeners** added with `NativeWebView.addNavigateListener` must all allow a
+  navigation on Linux: one refusal blocks it (one approval was enough before). A listener that
+  throws allows it.
+- **Large HTML on Windows.** Past 2 MiB, `loadHtml` serves the page from memory under the
+  `https://nucleus-webview.invalid` origin instead of an opaque `data:` origin. `baseUrl` is still
+  ignored on Windows.
+- **The web.** Moving the WebView with `movableContentOf` reloads its page (a browser reloads an
+  iframe moved in the DOM). A same-origin page reports its real address and title after links and
+  history moves.
+- **Logging.** On the desktop, messages go to `java.util.logging` under the
+  `dev.nucleusframework.webview` logger, whose level your app controls, instead of `println`.
+  `webSettings.logSeverity` still filters them first. Android, iOS and the web still print, off by
+  default.
+
+## Platform requirements
+
+| Platform | Engine | Needs |
+| --- | --- | --- |
+| Windows (x64, ARM64) | WebView2 | The [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (Evergreen), preinstalled on Windows 11; install it where it is missing. `WebView2Loader.dll` ships with the module |
+| macOS (arm64, x64) | WKWebView | macOS 11 or later. A separate store per `dataDirectory` needs macOS 14; older systems use the default store |
+| Linux (x64, aarch64) | WebKitGTK | WebKitGTK 4.1 (`libwebkit2gtk-4.1-0` on Debian and Ubuntu) and GTK 3 |
+| Android | `android.webkit.WebView` | `minSdk` 21 |
+| iOS | `WKWebView` | `iosArm64`, `iosSimulatorArm64` |
+| Web | `<iframe>` | `wasmJs`. The page must allow being framed; scripts, history and cookies only reach a same-origin page |
+
+When the desktop engine cannot be created (no runtime, no library), the WebView stays empty and
+the reason is logged; it no longer takes the application down.
+
+## Checklist
+
+- Replace `composewebview` (either group) with `dev.nucleusframework:nucleus.webview`, and drop
+  `wrywebview` and `decorated-window-tao` if you declared them.
+- Move to Nucleus 3.0 and Compose Multiplatform 1.13.
+- Desktop: run under `nucleusApplication(args)` with Nucleus windows, without the `backend`
+  argument.
+- Wry line: replace `io.github.kdroidfilter.webview` with `dev.nucleusframework.webview`, pass the
+  factory through `LocalWebViewFactory`, and check `desktopWebSettings.transparent`.
+- Replace `toAwtImage()` with `captureImageBitmapOrNull()`, and the platform `NativeWebView`
+  classes with `NativeWebView`.
+- Linux: install WebKitGTK 4.1. Windows: make sure the WebView2 Runtime is present.
+- Check what depended on the old profile folders, the forced white background or a
+  `Finished` state reached before the page loaded.
+- Read `errorsForCurrentRequest` if you want load errors on the desktop.
+
+---
+
 # Migrate with an AI agent
 
 URL: https://nucleusframework.dev/en/docs/migrate/ai-agent
@@ -2019,9 +3097,10 @@ fun main() = nucleusApplication {
 ```
 
 The package mirrors Compose 1.13's `androidx.compose.ui.window.v2` member for member.
-`DecoratedWindow`, `DecoratedDialog`, `HostedWindow`, and `HostedDialog` each have a v2 overload
-that replaces `minimumSize` with `minSize` and `maxSize` (inner sizes). The `Decorated*` v2
-overloads need `@OptIn(ExperimentalComposeUiApi::class)`.
+`DecoratedWindow`, `DecoratedDialog`, `HostedWindow`, `HostedDialog`, `JewelDecoratedWindow`,
+`JewelDecoratedDialog`, `MaterialDecoratedWindow`, and `MaterialDecoratedDialog` each have a v2
+overload that replaces `minimumSize` with `minSize` and `maxSize` (inner sizes). The v2 overloads
+need `@OptIn(ExperimentalComposeUiApi::class)`.
 
 Nucleus does not accept Compose's `androidx.compose.ui.window.v2` types: they depend on AWT. Change
 the import to `dev.nucleusframework.window.tao.v2`. See [Migrate from 2.x](/docs/migrate/from-2.x).
@@ -2946,8 +4025,8 @@ See [Migrate from Nucleus 2.x](/docs/migrate/from-2.x).
 
 | Symbol | Notes |
 | --- | --- |
-| `NucleusApplicationScope.JewelDecoratedWindow(...)` | The usual window parameters, plus `undecorated`, `popupFor`, `nativeContextMenu`, `hiddenFromDock`, `titleBarStyle`, `nativePopupLayers`, `transparent`, `clickThrough`, `visibleOnAllWorkspaces`, `forceX11` |
-| `NucleusApplicationScope.JewelDecoratedDialog(...)` | Dialog variant |
+| `NucleusApplicationScope.JewelDecoratedWindow(...)` | The usual window parameters, plus `undecorated`, `popupFor`, `nativeContextMenu`, `hiddenFromDock`, `titleBarStyle`, `nativePopupLayers`, `transparent`, `clickThrough`, `visibleOnAllWorkspaces`, `forceX11`, and an `@ExperimentalComposeUiApi` overload for `dev.nucleusframework.window.tao.v2.WindowState` (`minSize` / `maxSize` instead of `minimumSize`) |
+| `NucleusApplicationScope.JewelDecoratedDialog(...)` | Dialog variant, including an `@ExperimentalComposeUiApi` overload for `dev.nucleusframework.window.tao.v2.DialogState` |
 | `DecoratedWindowScope.JewelTitleBar(...)` | Title bar slot of a window |
 | `DecoratedDialogScope.JewelDialogTitleBar(...)` | Title bar slot of a dialog |
 | `rememberJewelWindowStyle()` / `rememberJewelTitleBarStyle()` | Styles derived from the active Jewel theme, for your own wrapper |
@@ -3049,8 +4128,8 @@ Both adapters expose the same functions unless noted.
 
 | Symbol | Notes |
 | --- | --- |
-| `NucleusApplicationScope.MaterialDecoratedWindow(...)` | The usual window parameters, plus `nativePopupLayers`, `nativeContextMenu`, `hiddenFromDock`, `titleBarStyle`, `undecorated`, `transparent`, `clickThrough`, `visibleOnAllWorkspaces`, `forceX11` |
-| `NucleusApplicationScope.MaterialDecoratedDialog(...)` | Dialog variant |
+| `NucleusApplicationScope.MaterialDecoratedWindow(...)` | The usual window parameters, plus `nativePopupLayers`, `nativeContextMenu`, `hiddenFromDock`, `titleBarStyle`, `undecorated`, `transparent`, `clickThrough`, `visibleOnAllWorkspaces`, `forceX11`, and an `@ExperimentalComposeUiApi` overload for `dev.nucleusframework.window.tao.v2.WindowState` (`minSize` / `maxSize` instead of `minimumSize`) |
+| `NucleusApplicationScope.MaterialDecoratedDialog(...)` | Dialog variant, including an `@ExperimentalComposeUiApi` overload for `dev.nucleusframework.window.tao.v2.DialogState` |
 | `DecoratedWindowScope.MaterialTitleBar(...)` | Title bar slot of a window |
 | `DecoratedDialogScope.MaterialDialogTitleBar(...)` | Title bar slot of a dialog |
 | `rememberMaterialWindowStyle(colorScheme)` | Material 3 only: window style derived from a `ColorScheme` |
@@ -4238,8 +5317,8 @@ Box(Modifier.fillMaxSize().dragAndDropTarget(shouldStartDragAndDrop = { true }, 
 
 Return `true` from `onDrop` to accept the data.
 
-- On macOS, inbound drops carry files only. Windows and Linux also deliver dropped text and URLs.
-  HTML drops are not delivered.
+- All three desktop OSes deliver dropped files, plain text, and URLs. HTML drops are not
+  delivered.
 - The file list is available while the drag hovers, so `shouldStartDragAndDrop`, `onEntered` and
   `onMoved` can accept or refuse a drag by its paths or extensions. `onDrop` reads the dropped
   payload itself.
@@ -4250,8 +5329,8 @@ Return `true` from `onDrop` to accept the data.
 
 ## Receive dropped text and links
 
-On Windows and Linux, a window accepts plain text and links, such as a link or an image dragged
-from a browser. Read them through `event.taoPayload` (`dev.nucleusframework.window.tao`):
+Every desktop window accepts plain text and links, such as a link or a link-wrapped image
+dragged from a browser. Read them through `event.taoPayload` (`dev.nucleusframework.window.tao`):
 
 ```kotlin
 override fun onDrop(event: DragAndDropEvent): Boolean {
@@ -5414,6 +6493,8 @@ Desktop requires a Nucleus window (`nucleusApplication` and `DecoratedWindow`). 
 - A unified cookie manager across platforms.
 - `evaluateJavaScript` and a callback-based JS ↔ Kotlin bridge (`window.kmpJsBridge`).
 - A `RequestInterceptor` for navigator-initiated main-frame navigations.
+- Media permission callbacks (`onPermissionRequest` on Linux and Android for camera, microphone,
+  and display capture) and system file picker support for `<input type="file">` on Android.
 
 ## Limitations
 
@@ -5627,12 +6708,41 @@ scope.launch {
 }
 ```
 
-## Desktop notes
+## Handle media permissions
+
+On Linux (WebKitGTK) and Android, camera, microphone, and display-capture requests
+(`getUserMedia`, `getDisplayMedia`) are denied by default until you set
+`state.onPermissionRequest`:
+
+```kotlin
+import dev.nucleusframework.webview.permission.WebPermissionResource
+
+state.onPermissionRequest = { request ->
+    val onlyAudioOrVideo = request.resources.all {
+        it == WebPermissionResource.Camera || it == WebPermissionResource.Microphone
+    }
+    if (onlyAudioOrVideo && request.origin.startsWith("https://")) {
+        request.grant()
+    } else {
+        request.deny()
+    }
+}
+```
+
+You can answer synchronously inside the callback or store `request` and call `grant()` /
+`deny()` later from any thread (for example, after showing a confirmation dialog). Any pending
+request is denied automatically when the WebView leaves composition. On Windows, macOS, and iOS,
+the platform engine presents its own prompts.
+
+## Desktop and Android notes
 
 - Linux needs WebKit2GTK available on the system (`libwebkit2gtk`).
 - Windows needs the WebView2 Runtime or a recent Edge install.
 - macOS uses the system WKWebView; no extra runtime package is required.
 - Open the host window with `DecoratedWindow`. See [Windows](/docs/windows).
+- On Android, `<input type="file">` opens the system file picker through the host
+  `ComponentActivity`'s `ActivityResultRegistryOwner`, respecting `multiple` and `accept`
+  MIME/extension filters.
 
 The repository's e2e hosts (`e2e-desktop`, `e2e-android`, `e2e-wasmJs`, `iosApp`) run the same visual suite against a real WebView on each platform. Use them as a complete reference for wiring.
 
@@ -5688,6 +6798,7 @@ class WebViewState(webContent: WebContent) {
     val webSettings: WebSettings
     val cookieManager: CookieManager
     var webView: IWebView?               // set after the platform view attaches
+    var onPermissionRequest: ((WebPermissionRequest) -> Unit)? // Linux & Android media requests
 }
 ```
 
@@ -5851,7 +6962,32 @@ data class Cookie(
 )
 ```
 
-Access the manager through `state.cookieManager`.
+Access the manager through `state.cookieManager`. `expiresDate` is in epoch milliseconds on every
+platform.
+
+## Media permissions
+
+```kotlin
+// package dev.nucleusframework.webview.permission
+
+interface WebPermissionRequest {
+    val origin: String
+    val resources: Set<WebPermissionResource>
+    fun grant()
+    fun deny()
+}
+
+enum class WebPermissionResource {
+    Camera,
+    Microphone,
+    DisplayCapture,
+}
+```
+
+Only the first call to `grant()` or `deny()` takes effect; both are safe from any thread. Requests
+still pending when `WebView` leaves composition are denied automatically. On Linux (WebKitGTK) and
+Android, requests are denied by default when `WebViewState.onPermissionRequest` is `null`;
+Windows, macOS, and iOS present the platform engine's own prompts.
 
 ## Request interception
 
@@ -7344,7 +8480,9 @@ Tray(
 - The library records the menu items during composition and rebuilds the native menu when they
   change. A change that keeps the same icon skips the render. It does not use AWT.
 - macOS uses an `NSStatusItem`, with light and dark variants of an untinted vector rendered ahead
-  of time. Windows uses `Shell_NotifyIcon`. Linux uses a StatusNotifierItem with a DBusMenu menu.
+  of time. Windows uses `Shell_NotifyIcon`. Linux uses a StatusNotifierItem with a DBusMenu menu,
+  and falls back to an XEmbed icon (loading `libX11` and `libXft` dynamically) with a native menu
+  and tooltip when no SNI host is present.
 
 </Accordion>
 </Accordions>
@@ -7357,6 +8495,10 @@ Tray(
   `primaryAction` on a double click. With no menu, a single click does nothing.
 - On Linux the tray registers as a StatusNotifierItem. When its usual bus name is taken, as can
   happen in a Flatpak sandbox, it registers under its connection's unique name instead.
+- When no StatusNotifierItem host is registered on D-Bus (such as under i3bar, lxpanel, tint2,
+  IceWM, Fluxbox, awesome, stalonetray, or trayer), the tray falls back to the XEmbed system tray
+  after 250 ms and switches back if an SNI host appears. Set `NUCLEUS_TRAY_XEMBED=0` to disable the
+  fallback. Stock GNOME 3.26+ displays neither without an extension such as AppIndicator.
 
 ## What's next
 
@@ -19498,9 +20640,85 @@ fixes, and breaking changes in that version. Older release lines have their own 
 - [2.x](/docs/changelog/v2): releases 2.0.0 to 2.5.18.
 - [1.x](/docs/changelog/v1): releases 1.0.0 to 1.11.0.
 
+## v3.0.2
+
+**Released: 2026-12-03**
+
+### New features
+
+- **WebView: media permissions on Linux and Android, and WebRTC in WebKitGTK** (#1018, #1001) —
+  adds `WebViewState.onPermissionRequest`, `WebPermissionRequest` (`origin`, `resources`,
+  thread-safe `grant()` / `deny()`), and `WebPermissionResource` (`Camera`, `Microphone`,
+  `DisplayCapture`) in `commonMain`, wired on Linux (WebKitGTK with `enable-media-stream` and
+  `enable-webrtc` enabled) and Android (`WebChromeClient.onPermissionRequest`). Unhandled
+  requests are denied by default on Linux and Android; Windows, macOS, and iOS keep engine
+  prompts. See [Handle media permissions](/docs/webview/getting-started#handle-media-permissions)
+  and [Media permissions](/docs/webview/api-reference#media-permissions).
+
+### Bug fixes
+
+- **macOS: drag and drop accepts dragged text and URLs** (#1023, #1022) —
+  `Modifier.dragAndDropTarget` on macOS now receives plain text and non-file URLs alongside files
+  through `event.taoPayload` and `event.awtTransferable`, and outbound drags with non-BMP
+  characters (such as emoji) no longer drop silently. See
+  [Receive dropped text and links](/docs/input/drag-and-drop#receive-dropped-text-and-links).
+- **Linux: XEmbed system tray fallback without a StatusNotifierItem host** (#1009, #988) — when no
+  StatusNotifierItem host is registered on D-Bus (such as under i3bar, lxpanel, tint2, IceWM,
+  Fluxbox, awesome, stalonetray, or trayer), `tray` falls back to an XEmbed tray icon with a
+  native menu and tooltip, and switches back if an SNI host appears. Disable with
+  `NUCLEUS_TRAY_XEMBED=0`. See [System tray notes](/docs/os/tray#notes).
+- **ProGuard: multi-release JAR flattening and `AwtCursor.getCursor()` keep rule** (#1024, #1019,
+  #1020) — ProGuard release tasks resolve multi-release JARs for the target JDK before shrinking
+  (keeping signed MRJARs intact on `-libraryjars`) and preserve
+  `androidx.compose.ui.input.pointer.AwtCursor.getCursor()` so `PointerIcon(Cursor(...))`
+  mappings work in shrunk builds. See
+  [Replace AWT cursors](/docs/input/pointer-icons#replace-awt-cursors).
+- **iOS: `CookieManager` expiration units and RFC domain/path matching** (#1017, #1006) — fixes
+  `Cookie.expiresDate` millisecond-to-second conversion on iOS, derives the host from the URL when
+  `domain` is omitted, formats `getCookieExpirationDate` in GMT 24-hour POSIX format, and matches
+  cookies by RFC domain, path, and `isSecure`. See
+  [Cookies](/docs/webview/api-reference#cookies).
+
+---
+
+## v3.0.1
+
+**Released: 2026-12-02**
+
+### New features
+
+- **Window API v2 state overloads for Jewel and Material wrappers** (#1014) —
+  `JewelDecoratedWindow`, `JewelDecoratedDialog` (`window-jewel`), `MaterialDecoratedWindow`, and
+  `MaterialDecoratedDialog` (`window-material2`, `window-material3`) now accept
+  `dev.nucleusframework.window.tao.v2.WindowState` and `DialogState`, with `minSize` and `maxSize`
+  in place of `minimumSize` (`@ExperimentalComposeUiApi`). See
+  [Jewel](/docs/toolkits/jewel#api-reference),
+  [Material 2 and 3](/docs/toolkits/material#api-reference), and
+  [Use the window API v2](/docs/windows/window-state#use-the-window-api-v2).
+
+### Bug fixes
+
+- **macOS: deadlock on resize when frame callbacks read window geometry or native handles**
+  (#1015, #1011) — the Tao event loop no longer holds the global window lock when dispatching
+  window setters (`setInnerSize`, maximize, minimize, fullscreen, position, focus), preventing a
+  deadlock when a resize-triggered frame reads `boundsOnScreen()`, `taoHandle`, or calls
+  `setCursorIcon`.
+- **Linux: GStreamer plugin loading no longer terminates the JVM** (#1007, #995) — `media-engine`
+  disables GStreamer's `SIGSEGV` trap before `gst_init_check`, so JVM safepoint polls during
+  plugin scans no longer exit the process with code 255.
+- **Windows: media player startup crash with `media-session`** (#1013) — `media-control` now uses
+  `CoIncrementMTAUsage` instead of `RoInitialize`, avoiding `RPC_E_CHANGED_MODE` when
+  `OleInitialize` runs on Tao's event loop.
+- **Android: `<input type="file">` opens the system file picker in WebView** (#1008, #1002) —
+  `webview` wires `WebChromeClient.onShowFileChooser` to `ACTION_GET_CONTENT`, supporting
+  `multiple` and `accept` MIME/extension filters. See
+  [Desktop and Android notes](/docs/webview/getting-started#desktop-and-android-notes).
+
+---
+
 ## v3.0.0
 
-**Released: TBD**
+**Released: 2026-12-02**
 
 Nucleus 3.0 keeps one window backend, Tao, and removes the AWT, JBR and JNI window modules. It
 ships together with Compose Multiplatform 1.13, which it requires. The major version marks the API

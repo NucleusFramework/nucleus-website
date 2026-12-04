@@ -196,12 +196,41 @@ scope.launch {
 }
 ```
 
-## Notes desktop
+## Gérer les permissions média
+
+Sous Linux (WebKitGTK) et Android, les demandes de caméra, de microphone et de capture d'écran
+(`getUserMedia`, `getDisplayMedia`) sont refusées par défaut tant que `state.onPermissionRequest`
+n'est pas défini :
+
+```kotlin
+import dev.nucleusframework.webview.permission.WebPermissionResource
+
+state.onPermissionRequest = { request ->
+    val onlyAudioOrVideo = request.resources.all {
+        it == WebPermissionResource.Camera || it == WebPermissionResource.Microphone
+    }
+    if (onlyAudioOrVideo && request.origin.startsWith("https://")) {
+        request.grant()
+    } else {
+        request.deny()
+    }
+}
+```
+
+Vous pouvez répondre de façon synchrone dans le callback ou conserver `request` et appeler
+`grant()` / `deny()` plus tard depuis n'importe quel thread (par exemple après un dialogue de
+confirmation). Toute demande en attente est refusée automatiquement quand la WebView quitte la
+composition. Sous Windows, macOS et iOS, le moteur de la plateforme affiche ses propres invites.
+
+## Notes desktop et Android
 
 - Linux a besoin de WebKit2GTK disponible sur le système (`libwebkit2gtk`).
 - Windows a besoin du WebView2 Runtime ou d'une installation Edge récente.
 - macOS utilise le WKWebView système ; aucun paquet runtime supplémentaire n'est requis.
 - Ouvrez la fenêtre hôte avec `DecoratedWindow`. Voir [Fenêtres](/docs/windows).
+- Sous Android, `<input type="file">` ouvre le sélecteur de fichiers système via
+  l'`ActivityResultRegistryOwner` de la `ComponentActivity` hôte, en respectant `multiple` et les
+  filtres MIME ou d'extension de `accept`.
 
 <Callout type="info">
 Les hôtes e2e du dépôt (`e2e-desktop`, `e2e-android`, `e2e-wasmJs`, `iosApp`) exécutent la même suite visuelle contre une vraie WebView sur chaque plateforme. Utilisez-les comme référence complète de câblage.

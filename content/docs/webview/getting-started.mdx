@@ -196,12 +196,41 @@ scope.launch {
 }
 ```
 
-## Desktop notes
+## Handle media permissions
+
+On Linux (WebKitGTK) and Android, camera, microphone, and display-capture requests
+(`getUserMedia`, `getDisplayMedia`) are denied by default until you set
+`state.onPermissionRequest`:
+
+```kotlin
+import dev.nucleusframework.webview.permission.WebPermissionResource
+
+state.onPermissionRequest = { request ->
+    val onlyAudioOrVideo = request.resources.all {
+        it == WebPermissionResource.Camera || it == WebPermissionResource.Microphone
+    }
+    if (onlyAudioOrVideo && request.origin.startsWith("https://")) {
+        request.grant()
+    } else {
+        request.deny()
+    }
+}
+```
+
+You can answer synchronously inside the callback or store `request` and call `grant()` /
+`deny()` later from any thread (for example, after showing a confirmation dialog). Any pending
+request is denied automatically when the WebView leaves composition. On Windows, macOS, and iOS,
+the platform engine presents its own prompts.
+
+## Desktop and Android notes
 
 - Linux needs WebKit2GTK available on the system (`libwebkit2gtk`).
 - Windows needs the WebView2 Runtime or a recent Edge install.
 - macOS uses the system WKWebView; no extra runtime package is required.
 - Open the host window with `DecoratedWindow`. See [Windows](/docs/windows).
+- On Android, `<input type="file">` opens the system file picker through the host
+  `ComponentActivity`'s `ActivityResultRegistryOwner`, respecting `multiple` and `accept`
+  MIME/extension filters.
 
 <Callout type="info">
 The repository's e2e hosts (`e2e-desktop`, `e2e-android`, `e2e-wasmJs`, `iosApp`) run the same visual suite against a real WebView on each platform. Use them as a complete reference for wiring.
