@@ -5172,6 +5172,10 @@ Without the check, holding Ctrl+W closes one tab per repeat.
 
 ## Notes
 
+- Letter keys reach Compose under the letter they type on the active keyboard layout, as with AWT,
+  so Ctrl+A selects all on AZERTY and QWERTZ. On macOS, while Command is held, they follow the
+  layout's Command layer, as in `Dvorak - QWERTY ⌘`. Digits, other punctuation, and non-Latin
+  layouts (Russian, Hebrew) stay positional, so Ctrl+C stays on the C key.
 - On Linux, a window enables its input method only while a text field has focus. A Wayland
   compositor with an on-screen keyboard, such as Plasma Mobile, shows the keyboard for text entry
   only, not each time a window becomes active.
@@ -5378,6 +5382,23 @@ Modifier.dragAndDropSource { _ ->
 
 A transferable with neither files nor text does not start a drag. Your window keeps drawing while
 the cursor is outside it.
+
+To show your own image under the pointer during the drag, pass `drawDragDecoration` and hold it
+where it was grabbed with `dragDecorationOffset`:
+
+```kotlin
+Modifier.dragAndDropSource(
+    drawDragDecoration = { drawRect(Color.Blue) },
+) { grabbedAt ->
+    DragAndDropTransferData(
+        transferable = DragAndDropTransferable(StringSelection("Hello from Nucleus")),
+        supportedActions = listOf(DragAndDropTransferAction.Copy),
+        dragDecorationOffset = -grabbedAt,
+    )
+}
+```
+
+macOS and Linux draw the decoration. Windows shows the platform's default drag image.
 
 ## Carry a cross-window drag on Wayland
 
@@ -20639,6 +20660,67 @@ fixes, and breaking changes in that version. Older release lines have their own 
 
 - [2.x](/docs/changelog/v2): releases 2.0.0 to 2.5.18.
 - [1.x](/docs/changelog/v1): releases 1.0.0 to 1.11.0.
+
+## v3.0.8
+
+**Released: 2026-12-15**
+
+### Bug fixes
+
+- **Gradle plugin: macOS widgets no longer break the packaging tasks** (#1083, #1081) — declaring
+  `macOS { widgets { } }` without GraalVM made `createDistributable`, `packageDmg`, and every other
+  JVM packaging task fail while Gradle configured the project (`IllegalMutationException`). The
+  widget extension task is now registered before the packaging tasks. See
+  [macOS widgets](/docs/os/widgets/macos#declare-the-widgets).
+- **macOS: an outbound drag shows the Compose drag decoration at the pointer** (#1084, #1082) —
+  `dragAndDropSource` ignored `drawDragDecoration`, and the Finder file icon (or nothing, for text)
+  flew in from the window's bottom-left corner. The decoration is now drawn at its
+  `decorationSize`, held at `dragDecorationOffset` under the pointer, and stays sharp on Retina
+  displays. Without a decoration, the Finder icon is centred on the pointer. See
+  [Drag data out of the window](/docs/input/drag-and-drop#drag-data-out-of-the-window).
+- **Linux: the tray tooltip refreshes when only the icon changes** (#1080) — the tray emitted
+  `NewToolTip` only for a new tooltip text, so hosts that re-read properties on the `New*` signals
+  alone, such as xapp-sn-watcher under Cinnamon, MATE, and Xfce, kept a stale tooltip icon. An
+  icon change now emits it too. See [System tray](/docs/os/tray#set-the-icon).
+
+---
+
+## v3.0.7
+
+**Released: 2026-12-14**
+
+### Bug fixes
+
+- **macOS: the first show of a `TrayApp` popup no longer crashes** (#1077) — the popup rendered
+  its warm-up frame outside the frame pump's re-entrancy guard, so content that writes state during
+  measure, such as `animateContentSize` or `AnimatedVisibility`, re-entered the render and threw
+  `IllegalStateException: Check failed.` See [Tray app](/docs/os/tray/tray-app).
+- **Windows: jpackage launchers no longer carry a stale signature** (#1078) — with a JDK that signs
+  its launcher templates, such as Microsoft's `25.0.5.1` build, jpackage kept the template's
+  security directory after rewriting the icon and version resources. The launcher was then neither
+  unsigned nor validly signed: signing services rejected it, and the plugin skipped it as already
+  signed. The packaging task now strips that signature from every `.exe` at the root of a Windows
+  app image, right after jpackage, so the launchers are signed like any other binary. See
+  [Sign on Windows](/docs/packaging/code-signing#sign-on-windows).
+
+---
+
+## v3.0.6
+
+**Released: 2026-12-11**
+
+### Bug fixes
+
+- **Letter shortcuts follow the active keyboard layout** (#1076) — the window runtime named letter
+  keys after their QWERTY position, so on AZERTY Ctrl+A did nothing and Ctrl+Q selected all, and
+  QWERTZ swapped Y and Z. Letter keys now get the key code of the letter on the active layout, as
+  AWT does. On Linux the active layout is read, not the first configured one. On macOS, while
+  Command is held, the letters come from the layout's Command layer (as in
+  `Dvorak - QWERTY ⌘`). A key held while the layout changes is released under its pressed name.
+  Digits, other punctuation, and non-Latin layouts stay positional. See
+  [Keyboard notes](/docs/input/keyboard#notes).
+
+---
 
 ## v3.0.5
 
